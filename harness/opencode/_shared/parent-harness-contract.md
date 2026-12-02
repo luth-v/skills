@@ -11,12 +11,13 @@ limits) and points here for everything below.
 
 ## Run scripts
 
-| harness    | script                                         | `--cd` |
-| ---------- | ---------------------------------------------- | ------ |
-| `claude`   | `$HOME/.agents/skills/claude/scripts/run.sh`   | no     |
-| `codex`    | `$HOME/.agents/skills/codex/scripts/run.sh`    | yes    |
-| `cursor`   | `$HOME/.agents/skills/cursor/scripts/run.sh`   | yes    |
-| `opencode` | `$HOME/.agents/skills/opencode/scripts/run.sh` | yes    |
+| harness       | script                                            | `--cd` |
+| ------------- | ------------------------------------------------- | ------ |
+| `antigravity` | `$HOME/.agents/skills/antigravity/scripts/run.sh` | yes    |
+| `claude`      | `$HOME/.agents/skills/claude/scripts/run.sh`      | no     |
+| `codex`       | `$HOME/.agents/skills/codex/scripts/run.sh`       | yes    |
+| `cursor`      | `$HOME/.agents/skills/cursor/scripts/run.sh`      | yes    |
+| `opencode`    | `$HOME/.agents/skills/opencode/scripts/run.sh`    | yes    |
 
 Shape:
 
@@ -34,7 +35,7 @@ Common flags, all four runners:
 | `--timeout <secs>`  | Optional wall cap                                                    |
 | `--no-timeout`      | Default behaviour — wait until the CLI finishes                      |
 | `--read-only`       | Read and search only: no filesystem writes, no network, no MCP servers or connectors. Scope per harness in its SKILL.md; a runner that cannot enforce it exits 2 before the CLI starts |
-| `--edit-only`       | `--read-only` plus file edits confined to the working dir: no shell, no network, no MCP servers or connectors. claude only; any other runner rejects the flag (exit 2). Exclusive with `--read-only` |
+| `--edit-only`       | `--read-only` plus file edits confined to the working dir: no shell, no network, no MCP servers or connectors. claude and antigravity only; any other runner rejects the flag (exit 2). Exclusive with `--read-only` |
 
 `--read-only` has an env equivalent, `<HARNESS>_SUBAGENT_READ_ONLY=1`, for humans. A
 parent that needs the guarantee passes the **flag**: an older `run.sh` rejects an

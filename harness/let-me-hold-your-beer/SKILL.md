@@ -27,11 +27,11 @@ Beer requires T3 Code. Without the `t3-code` tools (`orchestrator_capabilities`,
 
 | Stage            | Value                                                 |
 | ---------------- | ----------------------------------------------------- |
-| `PRE_REVIEW`     | `claudeAgent claude-fable-5-2 high`                   |
-| `IMPLEMENTATION` | `claudeAgent claude-opus-5-5 high`                    |
-| `POST_REVIEW`    | `antigravity gemini-4-neon high`                      |
-| `FIX`            | `claudeAgent claude-opus-5-5 high`                    |
-| `VISUALIZE`      | `claudeAgent claude-opus-5-5 xhigh`, or `off` to skip |
+| `PRE_REVIEW`     | `claudeAgent claude-fable-5-2 high`                    |
+| `IMPLEMENTATION` | `antigravity gemini-4-neon high`                       |
+| `POST_REVIEW`    | `claudeAgent claude-fable-5-2 high`                    |
+| `FIX`            | `antigravity gemini-4-neon high`                       |
+| `VISUALIZE`      | `antigravity gemini-4-neon xhigh`, or `off` to skip    |
 
 Shape: `driverKind model [effort]`, where
 `driverKind` is a T3 provider driver (`claudeAgent`, `antigravity`, `cursor`,
@@ -88,10 +88,13 @@ stage failure, not a fallback.
 `CLAUDE_INSTANCE: claudeAgent` in the handoff before the respawn, so
 every later `claudeAgent` stage and any `RESUME` uses the default instance.
 
-Every stage prompt names its skills with this **loading rule**: load `/<skill>`
-with your skill tool; if it is not available, read
-`~/.agents/skills/<skill>/SKILL.md` and follow it; if that is missing too, stop
-and report.
+Every stage prompt names its skills with this **loading rule**: the user
+invoked this pipeline, which authorises every skill a stage names, including
+user-invocation-only ones. Load `/<skill>` with your skill tool; if it is not
+available or refused (e.g. user-invocation-only), read
+`~/.agents/skills/<skill>/SKILL.md` and follow it in full as if invoked; if that
+is missing too, stop and report. The parent copies this rule verbatim into every
+stage prompt.
 
 ## Flow
 

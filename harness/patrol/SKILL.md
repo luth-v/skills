@@ -30,8 +30,8 @@ Done when the mode, the repos with their areas, the seams, `GUARD`, `HQ`, `GUARD
 
 | Role    | Default (`driverKind model [effort]`) |
 | ------- | ------------------------------------- |
-| `GUARD` | `claudeAgent claude-opus-5-5 medium`  |
-| `HQ`    | `claudeAgent claude-opus-5-5 xhigh`   |
+| `GUARD` | `antigravity gemini-4-neon medium`    |
+| `HQ`    | `antigravity gemini-4-neon xhigh`     |
 
 Beer's stages use Beer's own defaults unless the invoke line overrides them.
 

@@ -39,14 +39,14 @@ def error_text(value: Any) -> str:
 def tool_summary(name: str, inp: Any) -> str:
     if not isinstance(inp, dict):
         return name
-    for key in ("file_path", "path", "target_notebook", "filePath"):
+    for key in ("file_path", "path", "target_notebook", "filePath", "Path", "TargetFile", "AbsolutePath", "DirectoryPath"):
         val = inp.get(key)
         if isinstance(val, str) and val:
             return f"{name} {val}"
-    cmd = inp.get("command")
+    cmd = inp.get("command") or inp.get("CommandLine")
     if isinstance(cmd, str) and cmd:
         return f"{name} {crumb(cmd, 80)}"
-    pattern = inp.get("pattern") or inp.get("glob_pattern") or inp.get("query")
+    pattern = inp.get("pattern") or inp.get("glob_pattern") or inp.get("query") or inp.get("Query") or inp.get("Pattern")
     if isinstance(pattern, str) and pattern:
         return f"{name} {crumb(pattern, 60)}"
     return name
@@ -61,6 +61,7 @@ class LiveLog:
         self._assistant_buf: list[str] = []
         self._opencode_step_text: list[str] = []
         self._opencode_tools_started: set[str] = set()
+        self._agy_tools_started: set[int] = set()
         self._log_fp = open(log_path, "a", encoding="utf-8")  # noqa: SIM115
         # Header (LOG=) already written by setup-live-log.sh; note filter pid only
         self._emit_progress(f"live-log pid={os.getpid()} harness={harness}")
@@ -120,9 +121,83 @@ class LiveLog:
             self._handle_codex(data, raw)
         elif self.harness == "opencode":
             self._handle_opencode(data, raw)
+        elif self.harness == "antigravity":
+            self._handle_antigravity(data, raw)
         else:
             # claude + cursor stream-json (same family)
             self._handle_claude_family(data, raw)
+
+    def _handle_antigravity(self, data: dict[str, Any], raw: str) -> None:
+        etype = data.get("event")
+        self._note_session(data.get("conversation_id"))
+
+        if etype == "init":
+            init = data.get("init") or {}
+            if isinstance(init, dict):
+                model = init.get("model") or ""
+                cwd = init.get("cwd") or ""
+                bits = [b for b in (model, cwd) if b]
+                self._emit_progress("session start" + (f" ({', '.join(bits)})" if bits else ""))
+            return
+
+        if etype == "step_update":
+            su = data.get("step_update") or {}
+            if not isinstance(su, dict):
+                return
+            self._note_session(su.get("conversation_id"))
+            stype = su.get("step_type") or ""
+            state = su.get("state") or ""
+
+            if stype == "agent_response":
+                delta = su.get("text_delta") or ""
+                if isinstance(delta, str) and delta:
+                    self._assistant_buf.append(delta)
+                if state == "DONE":
+                    self._flush_assistant_crumb()
+                return
+
+            if stype == "tool":
+                self._flush_assistant_crumb()
+                tinfo = su.get("tool_info") or {}
+                if not isinstance(tinfo, dict):
+                    tinfo = {}
+                name = str(su.get("tool_name") or tinfo.get("name") or "tool")
+                idx = su.get("step_index")
+                if isinstance(idx, int) and idx not in self._agy_tools_started:
+                    self._agy_tools_started.add(idx)
+                    self._emit_progress(f"tool_start {tool_summary(name, tinfo.get('parameters'))}")
+                if state == "DONE":
+                    err = tinfo.get("error")
+                    suffix = f" error ({crumb(error_text(err), 80)})" if err else ""
+                    self._emit_progress(f"tool_end {name}{suffix}")
+                return
+
+            return
+
+        if etype == "result":
+            self._flush_assistant_crumb()
+            res = data.get("result") or {}
+            if not isinstance(res, dict):
+                return
+            self._note_session(res.get("conversation_id"))
+            status = str(res.get("status") or "")
+            reason = str(res.get("finished_reason") or "")
+            err = res.get("error")
+            if err or (status and status != "SUCCESS") or reason == "print_timeout":
+                msg = err or reason or status or "error"
+                self._emit_progress(f"error: {crumb(str(msg), RAW_LEN)}")
+            resp = res.get("response")
+            if isinstance(resp, str) and (resp or (status == "SUCCESS" and reason != "print_timeout")):
+                self.final_result = resp
+            turns = res.get("num_turns")
+            usage = res.get("usage") or {}
+            bits = []
+            if turns is not None:
+                bits.append(f"turns={turns}")
+            if isinstance(usage, dict) and usage.get("total_tokens"):
+                bits.append(f"tokens={usage['total_tokens']}")
+            self._emit_progress("done" + (f" ({', '.join(bits)})" if bits else ""))
+            return
 
     def _handle_claude_family(self, data: dict[str, Any], raw: str) -> None:
         etype = data.get("type")
@@ -379,7 +454,7 @@ class LiveLog:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--harness", required=True, choices=("claude", "codex", "cursor", "opencode")
+        "--harness", required=True, choices=("antigravity", "claude", "codex", "cursor", "opencode")
     )
     parser.add_argument("--log", required=True, help="progress log path")
     args = parser.parse_args()
