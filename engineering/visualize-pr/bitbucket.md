@@ -9,7 +9,7 @@ The explainer link, first line of the body:
 ```markdown
 **▶ [Open the visual explainer](<explainer link>)**
 
-> **In one line:** <what changes for whom>
+> **In one line:** <plain-English outcome, ≤ 25 words>
 ```
 
 This replaces both the hero image and the `[!TIP]`.

@@ -42,7 +42,7 @@ Skip preambles. Keep prose brief. Every PR, both platforms:
 <hero, per platform file>
 
 > [!TIP]
-> **In one line:** <what changes for whom>
+> **In one line:** <plain-English outcome, ≤ 25 words>
 
 ## Summary
 
@@ -95,6 +95,15 @@ Handoff from the implementing session: <handoff link>
 ```
 
 Drop the reviewer-agents block when there is no handoff, and each reviewer-note section the handoff lacks. Bitbucket has no `[!TIP]`; its file gives the substitute.
+
+### In one line
+
+Write one short plain-English sentence (≤ 25 words) that a teammate or PM who hasn't opened the diff understands on the first read. Lead with the user or system outcome, not the implementation. Keep code symbols, backticks, file paths, HTTP codes, and ADR numbers in `Summary`, not here.
+
+- **Instead of:** `` `google.NewClient` now bounds `POST /token` and `GET /userinfo` to 10s each and splits response handles, redirecting to `/sign-in?error=google` instead of hanging or panicking. ``
+- **Write:** Google sign-in now times out cleanly after 10 seconds and returns to the login error page instead of hanging or crashing when Google is slow.
+- **Instead of:** `` `CampaignHeader` now reads the query cache via `useCachedCampaign` without suspending, keeping `NavRail` and `AccountMenu` mounted around `ErrorPage`. ``
+- **Write:** When a campaign page fails to load, the dashboard keeps its sidebar and navigation intact around the error message instead of crashing to a blank screen.
 
 ### Reviewer notes
 
