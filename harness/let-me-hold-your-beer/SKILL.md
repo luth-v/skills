@@ -31,7 +31,7 @@ Beer requires T3 Code. Without the `t3-code` tools (`orchestrator_capabilities`,
 | `IMPLEMENTATION` | `antigravity gemini-4-neon high`                       |
 | `POST_REVIEW`    | `claudeAgent claude-fable-5-2 high`                    |
 | `FIX`            | `antigravity gemini-4-neon high`                       |
-| `VISUALIZE`      | `antigravity gemini-4-neon xhigh`, or `off` to skip    |
+| `VISUALIZE`      | `claudeAgent claude-opus-5-5 xhigh`, or `off` to skip |
 
 Shape: `driverKind model [effort]`, where
 `driverKind` is a T3 provider driver (`claudeAgent`, `antigravity`, `cursor`,
