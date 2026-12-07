@@ -28,9 +28,10 @@ nothing is watching the PR, and stop.
 
 The watch stays on until the PR merges or closes, or the user says stop. Ending a
 turn to wait, or to ask the user something, is a pause in the same job rather
-than a hand-back, so leave the watch on. This is the babysit the user asked for,
-and it takes precedence over the general advice to unwatch before handing back.
-T3 drops a watch after 10 comment-only wakes in a row, and when the thread is
+than a hand-back. This is the babysit the user asked for, so it takes precedence
+over T3's advice to unwatch before handing back, which its wake messages repeat:
+under `until: "checks"` the thread already returns to the user's inbox with the
+watch still on. T3 drops a watch after 10 comment-only wakes in a row, and when the thread is
 settled: on any later turn with the PR still open, watch it again.
 
 Merged or closed: remove the worktrees you made, say what happened, done.
