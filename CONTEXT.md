@@ -1,6 +1,6 @@
 # Harness Skills (luth-v)
 
-Agent install kit: CLI runners, the post-grill Beer pipeline, and Patrol.
+Agent install kit: CLI runners, the Cook pipeline, and Patrol.
 
 ## Language
 
@@ -8,12 +8,32 @@ Agent install kit: CLI runners, the post-grill Beer pipeline, and Patrol.
 One of the four CLI runner skills — `claude`, `codex`, `cursor`, `opencode` — that spawn that product's CLI as a blocking subagent via `run.sh`. Used by scripted callers and by hand; no pipeline in this repo spawns through one.
 _Avoid_: runner, wrapper, delegate skill, subagent skill
 
-**Beer**:
-The post-grill pipeline (handoff → pre-review → gate → impl → post-review → optional fix → Visualize), T3 Code only. The parent spawns each stage as a fresh T3 delegated task on that stage's provider and model. Slash name `/let-me-hold-your-beer`.
-_Avoid_: Hold, hold-my-beer, let-me-hold-your-beer (as a concept name; keep as the slash name), cook
-
 **Cook**:
-The archived `let-them-cook` pipeline, which spawned each stage through a Harness. Kept under `archived/`, not installed or maintained; Beer replaces it.
+The pipeline from an agreed task to a PR (handoff → pre-review → gate → build → review → optional fix → Visualize), T3 Code only. The parent spawns each stage as a fresh T3 delegated task on that stage's provider and model. Slash name `/cook`.
+_Avoid_: Beer, Hold, let-them-cook
+
+**Light run** / **Full run**:
+The two sizes of a Cook, picked by risk rather than line count. Full is for money, login or security, database data or migrations, anything other apps or services call, or a plan resting on an unchecked fact; it adds the pre-review, the gate, and the code-quality review. Everything else is light and ends on a plain PR.
+_Avoid_: small run, quick mode, tier
+
+**Claim**:
+A fact a Cook handoff rests on, marked checked or assumed. The pre-review ends each one confirmed, wrong, or unchecked.
+_Avoid_: assumption (that is an Assumed decision), hypothesis
+
+**Serve**:
+Merging a PR, asked for by the user at invocation (`/cook and serve`) or later ("serve it"). Without it, no agent merges.
+_Avoid_: ship, auto-merge, land
+
+**Babysit**:
+The thread that opened a PR watching it until it merges or closes: answering feedback, fixing small things, and Serving when asked. Slash name `/babysit-pr`.
+_Avoid_: PR feedback job, follow-up loop
+
+**Plain PR**:
+A PR that is its body and Evidence only, with no explainer or motion graphic: a light Cook, or a folder whose `AGENTS.md` says `PR explainer: off`.
+_Avoid_: light PR, simple PR
+
+**Beer**:
+The archived `let-me-hold-your-beer` pipeline, one size for every change. Cook replaces it.
 _Avoid_: using it as a live pipeline name
 
 **Patrol**:
@@ -21,7 +41,7 @@ A single run that roams a repo looking for defects, follows Leads, and escalates
 _Avoid_: hunter, scan, audit, sweep, loop
 
 **Night patrol**:
-The unattended Patrol mode, run on a schedule. Defects only; a confirmed Report runs a Beer that ends in a PR (a draft by default), never a merge. Must be asked for by name.
+The unattended Patrol mode, run on a schedule. Defects only; a confirmed Report cooks to a PR (a draft by default), never a merge. Must be asked for by name.
 _Avoid_: light patrol, scheduled mode, auto mode
 
 **Joint patrol**:
@@ -53,7 +73,7 @@ The stronger agent that investigates a Report in depth and confirms or dismisses
 _Avoid_: warden, consultant, confirmer, reviewer
 
 **Visualize**:
-The last stage of a Beer: opens or updates the PR with its visual explainer through `/visualize-pr`. On by default.
+The last stage of a Cook: opens or updates the PR through `/visualize-pr`, with its visual explainer unless it is a Plain PR.
 _Avoid_: create-pr stage, PR stage, publish stage
 
 **Parent–harness contract**:
@@ -61,5 +81,5 @@ Shared rules for how any parent talks to a Harness: `run.sh` paths and flags, li
 _Avoid_: shared helpers, common docs, runner API
 
 **Human gate**:
-Pause after PRE_REVIEW before IMPLEMENTATION, in a Beer. The default `GATE=auto` pauses only when PRE_REVIEW ends handoff and stdout with `GATE: REVIEW`; `GATE: CONTINUE` proceeds with no pause. `GATE=assume` never pauses: on `GATE: REVIEW` it accepts every pre-review recommendation and records each as an **Assumed decision** for the PR's reviewer. Parent never invents a gate beyond its mode. Not a `RESUME=` value — after a stop, the human continues the same Beer in chat.
+Pause after PRE_REVIEW before IMPLEMENTATION, in a Full run. It pauses only on `GATE: ASK`, for an open question where a key fact is wrong or can't be checked, users would see something not agreed, the choice is hard to undo or changes data or money, or another team is affected. `GATE=assume` never pauses: it takes each recommendation and records it as an **Assumed decision** for the PR's reviewer. Not a `RESUME=` value: after a stop, the human continues the same Cook in chat.
 _Avoid_: mandatory approval, RESUME=gate

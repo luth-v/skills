@@ -7,7 +7,7 @@ argument-hint: "[night|inspect] [area] [REPO=name:root[:area] …] [SEAM=name:ar
 
 # Patrol
 
-One run. Several **Guards** roam the repo on a detached worktree, each from its own random start file, and follow **Leads**. Each Guard brings back at most one **Report**. **HQ** picks the strongest Report and confirms or dismisses it. A confirmed Report either runs Beer to a PR (**Night patrol**) or ends in chat with the Report path (**Inspection**). Anything else is **idle**.
+One run. Several **Guards** roam the repo on a detached worktree, each from its own random start file, and follow **Leads**. Each Guard brings back at most one **Report**. **HQ** picks the strongest Report and confirms or dismisses it. A confirmed Report either cooks to a PR (**Night patrol**) or ends in chat with the Report path (**Inspection**). Anything else is **idle**.
 
 A **Joint patrol** roams several repos in one run, one worktree each, so a Guard can follow a Lead across the contract between them. Its Report may need a change in more than one repo; a Night patrol then ships one PR per repo, in merge order, linked to each other.
 
@@ -21,7 +21,7 @@ The Patrol parent is a thin orchestrator: it runs the shell, spawns the Guards a
 - **Area.** The remaining bare tokens. An existing path means that path's tracked files, and a glob (with `*`) means the tracked files it matches. Anything else means the tracked paths that contain the name (case-insensitive). No area means the whole repo.
 - **Repos.** Without `REPO=` keys, the patrol has one repo: `ROOT` is the repo root of the cwd, named after its basename, with the bare-token area. `REPO=<name>:<abs root>[:<area>]`, given two or more times, makes a **Joint patrol**: `<name>` is a short `[a-z0-9-]` label, and `<area>` follows the **Area** rule inside that repo. A Joint patrol takes no bare area tokens. One `REPO=`, a bare area beside `REPO=`, a repeated name, or a root that is not a git repo root → `idle: bad invoke: REPO`.
 - **Keys.** `GUARD=` and `HQ=` override the **Models** rows, in both modes. `GUARDS=<n>` (default 5) is how many Guards run in parallel. `LEADS=<n>` (default 15) is how many Leads each Guard may follow. Both take a positive integer; anything else → `idle: bad invoke: <key>`. `SEAM=<name>:<area>` (Joint patrol only, repeatable) adds a **Seam Guard**, whose start file is drawn from that area of repo `<name>`. A Joint patrol needs `GUARDS` ≥ repos + seams → else `idle: bad invoke: GUARDS`.
-- **Night patrol only.** `DRAFT=yes|no` (default `yes`): whether each PR opens as a draft. Stage model overrides (`PRE_REVIEW=`, `IMPLEMENTATION=`, `POST_REVIEW=`, `FIX=`, `VISUALIZE=<model>`) go to Beer unchanged, in Beer's shape. Patrol sets Beer's `GATE`, `DRAFT`, `HANDOFF`, `WORKSPACE`, and `RESUME` itself, so those keys, `VISUALIZE=off`, and any other DRAFT value → `idle: bad invoke: <key>`.
+- **Night patrol only.** `DRAFT=yes|no` (default `yes`): whether each PR opens as a draft. Stage model overrides (`PRE_REVIEW=`, `IMPLEMENTATION=`, `POST_REVIEW=`, `FIX=`, `VISUALIZE=<model>`) go to cook unchanged, in cook's shape. Patrol sets cook's `GATE`, `DRAFT`, `HANDOFF`, `WORKSPACE`, and `RESUME` itself, so those keys, `VISUALIZE=off`, and any other DRAFT value → `idle: bad invoke: <key>`.
 - An Inspection takes only `GUARD=`, `HQ=`, `GUARDS=`, `LEADS=`, `REPO=`, and `SEAM=`; any other key → `idle: bad invoke: <key>`.
 
 Done when the mode, the repos with their areas, the seams, `GUARD`, `HQ`, `GUARDS`, `LEADS`, `DRAFT`, and the pass-through list are bound.
@@ -33,13 +33,13 @@ Done when the mode, the repos with their areas, the seams, `GUARD`, `HQ`, `GUARD
 | `GUARD` | `antigravity gemini-4-neon medium`    |
 | `HQ`    | `antigravity gemini-4-neon xhigh`     |
 
-Beer's stages use Beer's own defaults unless the invoke line overrides them.
+Cook's stages use cook's own defaults unless the invoke line overrides them.
 
 ## Runtime
 
 Patrol runs only in T3 Code. Without the `t3-code` tools (`orchestrator_capabilities`, `delegate_task`) → `idle: needs t3`.
 
-**Guard and HQ** each spawn the way Beer spawns a stage (see **Spawning a stage** in `/let-me-hold-your-beer`): a fresh `delegate_task`, `mode: async`, on the role's instance, model, and effort, then end the turn until T3 wakes the parent. The Guards spawn together, so the parent keeps ending its turn until every Guard has woken it. T3 has no read-only mode, so every Guard and HQ prompt ends with the **stage clause**, verbatim, plus the scope line:
+**Guard and HQ** each spawn the way cook spawns a stage (see **Spawning a stage** in `/cook`): a fresh `delegate_task`, `mode: async`, on the role's instance, model, and effort, then end the turn until T3 wakes the parent. The Guards spawn together, so the parent keeps ending its turn until every Guard has woken it. T3 has no read-only mode, so every Guard and HQ prompt ends with the **stage clause**, verbatim, plus the scope line:
 
 > no nested agents and no T3 orchestration tools (delegate_task, task_*, t3_thread_*, create_threads, schedule_task). Read and search only inside `<WT>`; write nothing and run no git command that changes state.
 
@@ -47,7 +47,7 @@ In a Joint patrol, `<WT>` lists every repo's worktree, as `<name>: <path>`.
 
 **Write check**, after all Guards finish and after HQ, for every repo: `git -C "$WT" status --porcelain` is empty, and `ROOT`'s HEAD and `git status --porcelain` match the step-1 snapshot. Any difference → `idle: <role> wrote files`, before anything else runs.
 
-**Pipeline.** A confirmed Night patrol runs Beer: load `/let-me-hold-your-beer` with your skill tool, and the Patrol parent acts as Beer's parent, once per PR. T3's async wake means a Night patrol spans several turns; Patrol's Cleanup and closing line come after the last Beer's own Report.
+**Pipeline.** A confirmed Night patrol cooks: load `/cook` with your skill tool, and the Patrol parent acts as cook's parent, once per PR. A Night patrol never serves. T3's async wake means it spans several turns. Hold cook's hand-over step (`/babysit-pr`) until the PR loop ends, finished or failed, then run it for every PR that opened, followed by Patrol's Cleanup and closing line.
 
 ## Flow
 
@@ -102,9 +102,9 @@ Steps 1–3 and Cleanup run once per repo; each binds that repo's `ROOT`, `WT`, 
 
 6. **HQ.** Spawn with `HQ`. Prompt: the **HQ job**, the same pasted bar and shape, every Guard Report (numbered), the mode, every repo's name, area, `$WT`, and `SHA`, the open-PR list, and the stage clause and scope line. Then run the **Write check**. Done when HQ's final message ends on `HQ: CONFIRMED` with a non-empty Report above it, or `HQ: DISMISSED`. `DISMISSED` → `idle: hq dismissed`. A malformed line, failed spawn, or empty Report → `idle: hq failed`. In a Joint patrol, a confirmed Report without a **Repos** section → `idle: hq failed`.
 
-7. **Night patrol, confirmed.** `slug` = the Report title in kebab-case, ≤ 40 chars. The **PR repos** are the Report's **Repos**, in merge order; with one repo, that repo. Work through them in order, one Beer each:
+7. **Night patrol, confirmed.** `slug` = the Report title in kebab-case, ≤ 40 chars. The **PR repos** are the Report's **Repos**, in merge order; with one repo, that repo. Work through them in order, one cook each:
    - Run `git -C "$WT" switch -c "patrol/<slug>"` in that repo's worktree.
-   - Write the handoff to `${TMPDIR:-/tmp}/patrol-handoff-<repo>-<slug>.md` (`<repo>` = basename of `ROOT`): HQ's final Report, its notes under `### Seen, not acted on`, this `## Scope` paragraph verbatim, and a closing `## Suggested skills` section.
+   - Write the handoff to `~/.local/state/cook/patrol-<repo>-<slug>.md` (`<repo>` = basename of `ROOT`): HQ's final Report, its notes under `### Seen, not acted on`, this `## Scope` paragraph verbatim, and a closing `## Suggested skills` section.
 
      > Night patrol: restore the intended behaviour in the Report, plus its pinning test or doc fix, and nothing else. Every architecture or product/UX change any stage notices goes under `### Seen, not acted on`, never into the plan.
 
@@ -116,7 +116,7 @@ Steps 1–3 and Cleanup run once per repo; each binds that repo's `ROOT`, `WT`, 
 
    Done when every PR repo has its PR and each multi-PR description carries `Paired PRs`, or the loop stopped and the earlier PRs carry the failure note.
 
-8. **Inspection, confirmed.** Write HQ's final Report to `${TMPDIR:-/tmp}/patrol-report-<repo>-<slug>.md` (a Joint patrol joins the repo names with `+`). Its paths are repo-relative and its **HEAD** is each repo's `SHA`, because Cleanup deletes the worktrees. Give a short chat summary with the absolute path, then suggest `/grill-with-docs <path>`, followed by `/let-me-hold-your-beer HANDOFF=<path>`. Done when the run ends in chat with the Report path and summary.
+8. **Inspection, confirmed.** Write HQ's final Report to `~/.local/state/cook/patrol-report-<repo>-<slug>.md` (a Joint patrol joins the repo names with `+`). Its paths are repo-relative and its **HEAD** is each repo's `SHA`, because Cleanup deletes the worktrees. Give a short chat summary with the absolute path, then suggest `/grill-with-docs <path>`, followed by `/cook HANDOFF=<path>`. Done when the run ends in chat with the Report path and summary.
 
 9. **Cleanup** runs always, for every repo whose `WT` is set: after success, idle, or failure.
 

@@ -1,8 +1,8 @@
 # Skills
 
 Reusable skills for Claude Code, Codex, Cursor, and OpenCode, including
-cross-harness CLI runners, the `let-me-hold-your-beer` post-grill pipeline
-(Beer), `/patrol`, and `/visualize-pr`.
+cross-harness CLI runners, the `/cook` pipeline, `/patrol`, `/visualize-pr`, and
+`/babysit-pr`.
 
 ## Install with the skills CLI
 
@@ -24,26 +24,31 @@ Available skills:
 - `codex`
 - `cursor`
 - `opencode`
-- `let-me-hold-your-beer`
+- `cook`
 - `patrol`
 - `visualize-pr`
+- `babysit-pr`
 
 Each CLI harness skill is self-contained and requires its corresponding CLI to be
-installed and authenticated. `let-me-hold-your-beer` (Beer) runs only inside T3
-Code and expects `thermo-nuclear-code-quality-review`,
-`improve-codebase-architecture`, and `code-review-matt`; it does not need the CLI
-harness skills. It ends on a Visualize stage that runs `/visualize-pr` (skip it
-with `VISUALIZE=off`), and `GATE=assume` never pauses at the Human gate, recording
-each pre-review call as an Assumed decision for the PR's reviewer.
+installed and authenticated. `/cook` takes an agreed task to a PR inside T3 Code,
+light or full by risk, and `/cook and serve` carries on to merged. It expects
+`thermo-nuclear-code-quality-review` and `code-review-matt` and does not need the
+CLI harness skills. It ends on `/visualize-pr`, then `/babysit-pr` looks after the
+PR. `GATE=assume` never pauses at the Human gate, recording each call as an Assumed
+decision for the PR's reviewer.
 `/patrol` runs one defect patrol in T3 Code on a detached worktree: five Guards
 (by default) follow Leads in parallel, HQ confirms or dismisses the strongest Report, and then a Night patrol
-(`/patrol night`) runs Beer to a PR (a draft unless `DRAFT=no`) while an Inspection
+(`/patrol night`) cooks to a PR (a draft unless `DRAFT=no`) while an Inspection
 (the default) reports in chat. A Joint patrol (`REPO=` twice or more) roams several
 repos at once and ships one linked PR per repo the fix needs.
 `/visualize-pr` commits the reviewed work, writes a visual PR body, publishes an
 explainer (via `artifacts` on GitHub, a canvas-style publisher on Bitbucket), and
-opens or updates the PR.
-`archived/let-them-cook` (Cook) is archived and not maintained; see ADR-0005.
+opens or updates the PR. A folder opts out of the explainer with
+`PR explainer: off` in its `AGENTS.md`.
+`/babysit-pr` watches a PR from the T3 thread that opened it until it merges or
+closes: it answers review comments, fixes small things, and merges only when asked.
+`archived/` holds the two earlier pipelines, Beer (`let-me-hold-your-beer`) and
+`let-them-cook`, which are not maintained; see ADR-0006.
 
 ## Install from a local checkout
 
