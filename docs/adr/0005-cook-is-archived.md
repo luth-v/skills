@@ -1,5 +1,7 @@
 # Cook is archived; Beer is the only pipeline
 
+> Superseded by ADR-0006: Beer is archived, and the name Cook now means the `/cook` pipeline.
+
 Supersedes ADR-0004's sibling rule (Beer and Cook stay stage-for-stage copies). Cook (`/let-them-cook`) moves to `archived/let-them-cook/`, uninstalled and unmaintained. Beer (`/let-me-hold-your-beer`, formerly called Hold) is the only post-grill pipeline, and it runs only in T3 Code. Patrol follows: Guard and HQ spawn as T3 delegated tasks, and a Night patrol must be scheduled inside T3.
 
 ## Considered options

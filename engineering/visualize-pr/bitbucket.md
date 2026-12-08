@@ -20,7 +20,7 @@ Tables, code blocks, and the text views from the Summary list in `SKILL.md`. Flo
 
 ## Assets
 
-No gist, no hosted images, no marker `gist=` key. Screenshots and the motion graphic go inside the explainer (inline `data:` URIs or embedded SVG).
+No gist, no hosted images, no marker `gist=` key. Screenshots and the motion graphic go inside the explainer (inline `data:` URIs or embedded SVG). A plain PR with screenshots publishes a bare evidence page instead (the images and their captions, nothing else) and links it under Evidence.
 
 ## Publisher
 

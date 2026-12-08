@@ -1,13 +1,17 @@
 ---
 name: visualize-pr
-description: Commit the reviewed work, then open or update a visual, fast-to-review PR with a published explainer.
+description: Commit the reviewed work, then open or update a fast-to-review PR, with a published explainer unless it is plain.
 disable-model-invocation: true
-argument-hint: "[--draft] [HANDOFF=/path]"
+argument-hint: "[--draft] [--plain] [HANDOFF=/path]"
 ---
 
 # /visualize-pr
 
-Turn the current work into a PR a human can review fast: a rich body, an interactive **explainer** page that opens on a motion graphic, and (after a Beer) the published handoff for the reviewer's agent.
+Turn the current work into a PR a human can review fast: a rich body, an interactive **explainer** page that opens on a motion graphic, and (after a cook) the published handoff for the reviewer's agent.
+
+## Plain PR
+
+Build the explainer unless the PR is **plain**: `--plain` was passed, or an `AGENTS.md` that covers the workspace (for a linked worktree, one that covers its main checkout) says `PR explainer: off`. A plain PR is the body and its Evidence only: no explainer page, no motion graphic or hero, no published handoff, and no reviewer-agents block. Publish only what Evidence needs, per the platform file. A marker already on the PR stays.
 
 ## Platform
 
@@ -21,7 +25,7 @@ The platform file owns the hero, asset hosting, the publisher, and the PR comman
 ## Flow
 
 1. **Find the handoff.** Use `HANDOFF=/path`, else a handoff path mentioned in this conversation. None found → skip it; never guess one from disk. Work in the handoff's `WORKSPACE:` when it has one, else the repo root of the cwd. Done when the handoff and the workspace are bound, or there is no handoff.
-2. **Commit.** Runs when the handoff has a `BASE:` line (a Beer run) and the workspace has changes since `BASE`. With no `BASE:` line, use the branch as it is.
+2. **Commit.** Runs when the handoff has a `BASE:` line (a cook run) and the workspace has changes since `BASE`. With no `BASE:` line, use the branch as it is.
    - `BASE_DIRTY: yes` with no `BASE_DIRTY_DECISION:` line → commit nothing. Ask the user how to handle the earlier changes (a pipeline parent records that answer before it spawns this stage). A `BASE_DIRTY_DECISION:` line → follow it.
    - On the default branch or a detached HEAD, first `git switch -c <branch>`, named from the handoff title (kebab-case, ≤ 40 chars).
    - Stage the pipeline's changes path by path: `git diff --name-only --no-renames <BASE>` (so a rename stages both its old and new path) plus the untracked (`??`) files from `git status --porcelain --untracked-files=all` (one entry per file, so every new file inside a new directory passes the filter below), each through `git add -- <path>`. Leave out secrets and build artefacts, and name them in the report.
@@ -29,8 +33,8 @@ The platform file owns the hero, asset hosting, the publisher, and the PR comman
 
    Done when the reviewed set is committed, or there was nothing to commit.
 3. **Gather.** Diff against the base branch, the commits, `CONTEXT.md` for domain language, and the repo's recent PR titles for the title style. Look for an existing PR on this branch; if one exists, read the `visualize-pr` marker from its body (see [Marker](#marker)). Done when you can say what changed, why, and what it could break.
-4. **Draft in `/tmp/visualize-pr/<repo>-<branch>/`**: `body.md`, `explainer.html` (read [`explainer.md`](explainer.md)), the motion graphic and any screenshots, and the redacted handoff copy. Done when every file exists and the body's links are placeholders.
-5. **Scrub.** Every file bound for publishing is free of secrets, tokens, customer data, production hostnames or values, and personal data. Replace real values with obvious fakes. When in doubt, redact or fake it; never stop to ask.
+4. **Draft in `/tmp/visualize-pr/<repo>-<branch>/`**: `body.md`, `explainer.html` (read [`explainer.md`](explainer.md)), the motion graphic and any screenshots, and the redacted handoff copy. A plain PR needs only `body.md` and any screenshots. Done when every file exists and the body's links are placeholders.
+5. **Scrub.** Every file bound for publishing is free of secrets, tokens, customer data, production hostnames or values, and personal data. Replace real values with obvious fakes. When in doubt, redact or fake it; never stop to ask. The handoff's `### Private evidence` section is cut from the published copy, and its numbers appear nowhere you write: body, explainer, handoff copy, or commit message.
 6. **Publish.** No confirmation: publish as soon as the scrub is done. In order: assets per the platform file, the explainer, the handoff (as Markdown). Re-runs Edit the existing gist and Shares named in the marker, overwriting them. Fill the real links into `body.md` and write the marker.
 7. **Open or update the PR.** Push first: `git push -u origin HEAD` when the branch has no upstream or is ahead. Then use the platform file's commands; a re-run overwrites the live title and body and leaves the PR's draft state as it is. `--draft` opens a new PR as a draft. Link the PR in this thread if a PR-linking tool is available. Report the PR URL, each published link, and anything left out or skipped, then end on `PR: <url>`. Done when the PR exists with the new body and the last line is `PR: <url>`.
 
@@ -78,9 +82,9 @@ Skip preambles. Keep prose brief. Every PR, both platforms:
 </details>
 
 <details>
-<summary><b>🔭 Seen, not acted on · deferred architecture</b></summary>
+<summary><b>🔭 Seen, not acted on</b></summary>
 
-<the handoff's `### Seen, not acted on` and `### Deferred architecture candidates`, when present>
+<the handoff's `### Seen, not acted on`, when present>
 
 </details>
 
@@ -107,7 +111,7 @@ Write one short plain-English sentence (≤ 25 words) that a teammate or PM who 
 
 ### Reviewer notes
 
-The handoff's own headings feed the body: `### Assumed decisions` and `### Leftovers` become visible sections after Merge Danger, so the reviewer settles what no human confirmed. `### Seen, not acted on` and `### Deferred architecture candidates` go in the collapsed block (plain `###` sections on Bitbucket). Beer passes only `HANDOFF=`; this is the one place that knows these headings.
+The handoff's own headings feed the body: `### Assumed decisions` and `### Leftovers` become visible sections after Merge Danger, so the reviewer settles what no human confirmed. `### Seen, not acted on` goes in the collapsed block (a plain `###` section on Bitbucket). The caller passes only `HANDOFF=` and flags; this is the one place that maps these headings to the body.
 
 ### Summary
 
