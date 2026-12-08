@@ -137,6 +137,13 @@ word. Under `GATE=assume` nobody is there to say it, so it is a stage failure.
 
    A `HANDOFF=` file gets whichever of these it lacks. Done when all are there.
 
+   **Locked prototype.** When the user approved how a prototype or mock of this
+   task looks, here or in an earlier thread, read
+   [`locked-prototype.md`](locked-prototype.md) and do its Handoff part now. A
+   handoff with a `## Locked prototype` section means the pre-review, build,
+   review, and fix prompts also say to read that file (give its absolute path)
+   and follow their part.
+
 3. **PRE_REVIEW** (full). The prompt: read
    [`pre-review.md`](pre-review.md) (give its absolute path) and follow it. Done
    when every claim carries a verdict and the handoff ends on a `GATE:` line.
@@ -185,7 +192,8 @@ word. Under `GATE=assume` nobody is there to say it, so it is a stage failure.
 9. **Hand over.** Load `/babysit-pr` and follow it for the PR, serving when
    `SERVE: yes`. Report, opening with what changes for users, then the PR link,
    the size, anything the user still has to decide (assumed decisions,
-   leftovers), and the handoff path.
+   leftovers), and the handoff path. With a locked prototype, do the Report part
+   of `locked-prototype.md` too.
 
 A stage failure stops the run: note it on the handoff and report it, without a
 retry. The account switch above is the one exception.

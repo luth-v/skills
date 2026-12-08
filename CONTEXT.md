@@ -20,6 +20,10 @@ _Avoid_: small run, quick mode, tier
 A fact a Cook handoff rests on, marked checked or assumed. The pre-review ends each one confirmed, wrong, or unchecked.
 _Avoid_: assumption (that is an Assumed decision), hypothesis
 
+**Locked prototype**:
+A prototype or mock whose look the user approved. It is the spec for what people see in a Cook: the look is kept and the wiring is rewritten, and the review compares screenshots against it.
+_Avoid_: reference mock, visual reference, inspiration
+
 **Serve**:
 Merging a PR, asked for by the user at invocation (`/cook and serve`) or later ("serve it"). Without it, no agent merges.
 _Avoid_: ship, auto-merge, land
