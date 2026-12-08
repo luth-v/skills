@@ -64,9 +64,9 @@ which you picked and why in one line, and carry on.
 
 | Stage            | Default (`driverKind model effort`)     |
 | ---------------- | --------------------------------------- |
-| `PRE_REVIEW`     | `claudeAgent claude-fable-5-2 high`     |
+| `PRE_REVIEW`     | `antigravity gemini-4-neon high`        |
 | `IMPLEMENTATION` | `claudeAgent claude-opus-5-5 high`      |
-| `POST_REVIEW`    | `claudeAgent claude-fable-5-2 high`     |
+| `POST_REVIEW`    | `antigravity gemini-4-neon high`        |
 | `FIX`            | `claudeAgent claude-opus-5-5 high`      |
 | `VISUALIZE`      | `claudeAgent claude-opus-5-5 xhigh`     |
 
@@ -108,7 +108,7 @@ A provider, model, or option that T3 rejects is a stage failure.
 fallback in *Claude account for subagents*, same model on the default
 `claudeAgent` (record `CLAUDE_INSTANCE: claudeAgent` in the handoff first). The
 model stays the user's choice: otherwise stop, name the stage that ran out,
-suggest a replacement (Fable → `claude-opus-5-5 xhigh`), and resume on their
+suggest a replacement (Gemini → `claude-opus-5-5 xhigh`), and resume on their
 word. Under `GATE=assume` nobody is there to say it, so it is a stage failure.
 
 ## Flow
