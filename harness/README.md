@@ -81,6 +81,7 @@ harness/
     SKILL.md          the parent's flow
     pre-review.md     brief for the pre-review stage
     review.md         brief for the review stage
+    locked-prototype.md  extra rules when the user approved a prototype's look
   patrol/            /patrol defect patrol (T3 Code; Guard and HQ as delegated tasks)
 archived/
   let-me-hold-your-beer/   Beer, archived (ADR-0006)
