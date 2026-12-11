@@ -62,17 +62,18 @@ which you picked and why in one line, and carry on.
 
 ## Models
 
-| Stage            | Default (`driverKind model effort`)     |
-| ---------------- | --------------------------------------- |
-| `PRE_REVIEW`     | `antigravity gemini-4-neon high`        |
-| `IMPLEMENTATION` | `claudeAgent claude-opus-5-5 high`      |
-| `POST_REVIEW`    | `antigravity gemini-4-neon high`        |
-| `FIX`            | `claudeAgent claude-opus-5-5 high`      |
-| `VISUALIZE`      | `claudeAgent claude-opus-5-5 xhigh`     |
+| Stage            | Default driver and model     | Light effort | Full effort |
+| ---------------- | ---------------------------- | ------------ | ----------- |
+| `PRE_REVIEW`     | `claudeAgent claude-opus-5-5` | skipped      | high        |
+| `IMPLEMENTATION` | `codex gpt-6.3-astra`         | high         | high        |
+| `POST_REVIEW`    | `codex gpt-6.3-astra`         | high         | xhigh       |
+| `FIX`            | `codex gpt-6.3-astra`         | medium       | high        |
+| `VISUALIZE`      | `codex gpt-6.3-astra`         | medium       | medium      |
 
-- A **UI change** (what people see: screens, components, styles, copy layout)
-  runs `IMPLEMENTATION` and `FIX` at `xhigh`.
-- A **plain PR** runs `VISUALIZE` at `high`.
+Use the current handoff size at each stage, including after a light run becomes
+full. For unusually complex implementation work (such as concurrency, a tricky
+migration, or unfamiliar architecture), raise the default implementation effort
+to `xhigh`. Explicit stage overrides take precedence.
 
 ## Spawning a stage
 
@@ -108,7 +109,7 @@ A provider, model, or option that T3 rejects is a stage failure.
 fallback in *Claude account for subagents*, same model on the default
 `claudeAgent` (record `CLAUDE_INSTANCE: claudeAgent` in the handoff first). The
 model stays the user's choice: otherwise stop, name the stage that ran out,
-suggest a replacement (Gemini → `claude-opus-5-5 xhigh`), and resume on their
+suggest an available replacement, and resume on their
 word. Under `GATE=assume` nobody is there to say it, so it is a stage failure.
 
 ## Flow
