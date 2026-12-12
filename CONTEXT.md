@@ -61,7 +61,7 @@ The attended Patrol mode, run by a human and the default. Also weighs architectu
 _Avoid_: dedicated patrol, manual mode, deep patrol
 
 **Guard**:
-One of the agents in a Patrol (five by default, in parallel) that roams the code from its own random start file, follows Leads, and decides which one is worth a Report.
+One of the agents in a Patrol (five by default, in parallel) that roams the code from its own random start file, follows Leads, and returns up to three Reports on distinct causes, ranked by impact.
 _Avoid_: hunter, scout, scanner
 
 **Lead**:
@@ -69,11 +69,11 @@ Something suspicious the Guard is still checking. Most Leads are dropped; none l
 _Avoid_: candidate, finding, take
 
 **Report**:
-A Lead a Guard has checked enough to escalate to HQ. HQ gets every Guard's Report and investigates the strongest. It carries a scenario, the rule it breaks, and the cited code.
+A Lead a Guard has checked enough to escalate to HQ. HQ gets all Guard Reports and investigates the strongest. It carries a scenario, the rule it breaks, and the cited code.
 _Avoid_: take, ticket, finding
 
 **HQ**:
-The stronger agent that investigates a Report in depth and confirms or dismisses it. Only a confirmed Report leaves the Patrol.
+The stronger agent that investigates a Report in depth and confirms or dismisses it. Only a confirmed Report can cook. Night patrol saves high-risk findings for human review and minor findings for a maintenance sweep.
 _Avoid_: warden, consultant, confirmer, reviewer
 
 **Visualize**:
