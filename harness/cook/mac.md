@@ -8,9 +8,12 @@ commits, PRs and merges there. Do not use thread handoff. A linked
 
 ## Eligibility
 
-Read the config on Linux. It opts in one Git checkout and one linked T3
-project. Do not add other repos on discovery. Only the owner can opt in.
-Keep personal, Amy and Amanahfy work local on this managed machine.
+Use the scopes in the Linux config. Direct repositories under
+`~/Work/mkr` and `~/Work/amy`, plus the exact `~/Work/slop/amanahfy`
+repository, are eligible. Match by the primary Git directory, including
+when the parent runs in a linked worktree. Carry relevant workspace rules
+into the sanitized handoff, especially for Amy where the Linux parent
+instructions are outside the Git tree. Never mix workspace instructions.
 Use the agreed stage driver, model and effort. Only Codex Astra 6.3 is
 provisioned. For other providers, unsupported hosts or absent T3 tools,
 run locally in auto and stop in explicit mac mode.
@@ -22,8 +25,8 @@ No credentials, private evidence, production data, unrelated edits, locked
 prototypes, external links, private dependencies unavailable on Mac, local
 services, tasks requiring git history, or references the Mac can't resolve.
 Never send secrets even with `mac`. Route uncertain cases locally in auto.
-Only use a clean, dedicated Linux worktree under the configured repo's
-`.worktrees/` for the first build. No extra commits between steps.
+Use a clean, dedicated Linux linked worktree under the repo's
+`.worktrees/` or T3's `~/.t3/worktrees/` for the first build. No extra commits between steps.
 
 ## Run a stage
 
@@ -84,10 +87,29 @@ text(result)
 
 ## Setup and limits
 
-`~/.config/cook/mac.json` contains environmentId, projectId, root (absolute
-Linux repo), macRoot (absolute Mac repo). Keep it private and outside Git.
-Check both roots, linked environment and project ownership before enabling.
-The Mac project needs a clean local main branch, Python 3, Git, shasum and
+`~/.config/cook/mac.json` contains the linked environmentId and named scopes.
+Each rule uses an absolute parent for direct children or repo for one checkout.
+Keep configuration and project IDs private outside Git.
+
+```json
+{
+  "environmentId": "<linked Mac ID>",
+  "scopes": {
+    "mkr": {"parent": "/home/user/Work/mkr"},
+    "amy": {"parent": "/home/user/Work/amy"},
+    "slop": {"repo": "/home/user/Work/slop/amanahfy"}
+  }
+}
+```
+
+On first dispatch T3 creates a dedicated project from its title. Linux
+stores the project ID and Mac root by environment and canonical Linux repo
+in `~/.local/state/cook/mac/projects.json`. Reuse the recorded ID only
+after checking its root. A title alone never identifies a project.
+The Mac project's HEAD provides the isolated worktree. The Linux BASE SHA
+and snapshot determine the code under test. A matching origin branch is
+reported if identifiable, otherwise the SHA stands alone. No fetch on Mac.
+The worker needs Python 3, Git, shasum and
 `~/.local/share/mkr-worker/activate.sh`. Linux needs Python 3, Git, and
 the trusted Mekari mac-ab helper on PATH. Only use matching paired machines.
 The worker sees the exact input in the index and worktree, including new files

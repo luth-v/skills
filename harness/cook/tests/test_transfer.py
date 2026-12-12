@@ -17,7 +17,7 @@ class Transfer(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.addCleanup(os.chdir, Path.cwd())
         self.home = Path(tmp.name).resolve()
-        self.linux, self.mac = self.home / 'linux', self.home / 'mac'
+        self.linux, self.mac = self.home / 'linux-repo/.worktrees/linux', self.home / 'mac'
         for work in (self.linux, self.mac):
             repo = self.home / (work.name + '-repo')
             repo.mkdir()
@@ -36,7 +36,7 @@ class Transfer(unittest.TestCase):
         old = transfer.CONFIG
         self.addCleanup(setattr,transfer,'CONFIG',old)
         transfer.CONFIG = self.home / 'config'
-        transfer.CONFIG.write_text(json.dumps(dict(root=str(self.home / 'linux-repo'))))
+        transfer.CONFIG.write_text(json.dumps(dict(environmentId='mac', scopes={'amy': {'parent': str(self.home)}})))
         self.app = self.home / 'worker.pyz'
 
     def worker(self,*args):
@@ -78,6 +78,27 @@ class Transfer(unittest.TestCase):
         self.worker('clean',sha)
         self.assertFalse(git('status','--porcelain'))
         self.assertEqual(Path('tracked').read_text(),'mac')
+
+    def test_scopes_and_base(self):
+        repo = self.home / 'linux-repo'
+        config = dict(environmentId='mac', scopes={'slop': {'repo': str(repo)}})
+        self.assertEqual(transfer.identify(config)['scope'], 'slop')
+        config['scopes']['slop']['repo'] = str(self.home / 'other')
+        with self.assertRaisesRegex(ValueError, 'scope'):
+            transfer.identify(config)
+        config['scopes']['mkr'] = {'parent': str(self.home)}
+        self.assertEqual(transfer.identify(config)['scope'], 'mkr')
+        base = self.job['base']
+        self.assertEqual(transfer.source_ref(base), base)
+        git('update-ref', 'refs/remotes/origin/master', base)
+        self.assertEqual(transfer.source_ref(base), 'origin/master')
+        git('update-ref', 'refs/remotes/origin/develop', base)
+        self.assertEqual(transfer.source_ref(base), base)
+        git('symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/develop')
+        self.assertEqual(transfer.source_ref(base), 'origin/develop')
+        os.chdir(repo)
+        with self.assertRaisesRegex(ValueError, 'isolated'):
+            transfer.identify(config)
 
     def test_private_or_dirty(self):
         with self.assertRaises(ValueError):

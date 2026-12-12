@@ -34,21 +34,17 @@
   if (request.op === 'simulate') return choose(request.local, request.mac, request.force)
   const fallback = reason => ({route:request.mode === 'mac' ? 'stop' : 'local', reason})
   if (request.mode === 'local') return fallback('forced local')
-  let config
-  try { config = JSON.parse(await shell('cat ~/.config/cook/mac.json')) }
-  catch { return fallback('no local Mac configuration') }
-  const {environmentId,projectId,macRoot} = config
-  const target = {environmentId,projectId}
   const {op, id, threadId, runId} = request
-  const thread = {environmentId, threadId}
   if (op === 'start') {
     if (!['auto','mac'].includes(request.mode)) throw Error('unknown machine mode')
-    let job
+    let job, target, environmentId
     try {
-      if (!request.workspace.startsWith(config.root + '/.worktrees/') ||
-          request.safe !== true || request.model !== 'gpt-6.3-astra' || request.provider !== 'codex')
+      if (request.safe !== true || request.model !== 'gpt-6.3-astra' || request.provider !== 'codex')
         return fallback('workspace, provider or task outside scope')
       if (!/^[a-f0-9]{40}$/.test(request.base)) return fallback('invalid base')
+      const source = JSON.parse(await transfer('inspect',request.workspace))
+      environmentId = source.environmentId
+      if (!environmentId) return fallback('outside configured scope')
       const links = (await api('t3_environment_links', {})).links
       if (!links.some(x => x.environmentId === environmentId && x.status === 'reachable' &&
                            x.access !== 'read-only')) return fallback('Mac unavailable')
@@ -62,9 +58,6 @@
       const mac = (await api('t3_environment_read', {environmentId})).machine
       const decision = choose(local, mac, request.mode === 'mac')
       if (decision !== 'mac') return fallback(decision)
-      const project = await api('t3_project_read', target)
-      if (project.workspaceRoot !== macRoot || project.archivedAt || project.deletedAt)
-        return fallback('unavailable Mac project')
       const running = await api('t3_thread_list', {environmentId,allProjects:true,
         includeSubagents:true,statuses:['preparing','queued','starting','running','waiting']})
       if (running.threads.length) return fallback('Mac occupied')
@@ -73,8 +66,28 @@
           p.models.some(m=>m.id === request.model))) return fallback('model unavailable')
       const key = await shell('python3 -c "import uuid;print(uuid.uuid4().hex[:16])"')
       job = JSON.parse(await transfer('prepare',key,request.workspace,request.handoff,
-                                      request.base,request.stage))
-    } catch (e) { return fallback(String(e)) }
+                                      request.base,request.stage,JSON.stringify(source)))
+      let binding = job.project
+      if (!binding) {
+        const created = await api('t3_project_create', {environmentId,
+          title:'cook-'+job.scope+'-'+job.repo.split('/').pop()})
+        if (created.commitError || !created.id || !created.workspaceRoot)
+          throw Error('Mac project initialization failed')
+        binding = {projectId:created.id,macRoot:created.workspaceRoot}
+      }
+      target = {environmentId,projectId:binding.projectId}
+      const project = await api('t3_project_read', target)
+      if (!binding.projectId || !binding.macRoot || project.workspaceRoot !== binding.macRoot ||
+          project.archivedAt || project.deletedAt || project.scripts?.some(s=>s.runOnWorktreeCreate))
+        throw Error('unavailable Mac project')
+      await transfer('bind',job.id,target.projectId,binding.macRoot)
+    } catch (e) {
+      if (job) {
+        try { await transfer('close',job.id) }
+        finally { await transfer('release',job.id) }
+      }
+      return fallback(String(e))
+    }
     const home = '$HOME/.local/state/cook/' + job.branch
     const message = [
       '!nopii Cook ' + request.stage + ' on the Mac. No nested agents or T3 orchestration tools.',
@@ -86,8 +99,11 @@
       'echo "'+job.sha+'  $d/worker.pyz" | shasum -a 256 -c -',
       'python3 "$d/worker.pyz" start',
       'On any setup failure stop. Read the resulting '+home+'/plan.md and repository instructions.',
+      job.scope === 'mkr' ? 'Read ~/work/mkr/AGENTS.md for Mekari instructions.' :
+        'Use the workspace rules in the handoff and the repository instructions.',
+      'Linux input '+job.sourceRef+' at '+job.base+'. Mac HEAD is only an isolation base.',
       'Your checkout is the handoff WORKSPACE. The index is the synced input tree '+job.tree+
-        '. HEAD can be older. Do not restore, reset, checkout, commit, push, or edit outside this worktree.',
+        '. Do not restore, reset, checkout, commit, push, or edit outside this worktree.',
       request.stage === 'fix' ? 'Fix must-fix findings only. Report Fixed by file and Leftovers.' :
         'Implement the handoff scope only. Report any open questions.',
       'Source "$HOME/.local/share/mkr-worker/activate.sh" before checks. Run applicable tests. Clean your generated artifacts only.',
@@ -98,7 +114,7 @@
     const launch = {...target,clientRequestId:job.branch,title:'Cook · '+job.branch,
       generateTitle:false, message,modelSelection:{instanceId:request.provider,model:request.model,
         options:{reasoningEffort:request.effort || 'high'}},
-      workspaceStrategy:{type:'worktree',branch:job.branch,baseRef:'main',startFromOrigin:false}}
+      workspaceStrategy:{type:'worktree',branch:job.branch,baseRef:'HEAD',startFromOrigin:false}}
     // An ambiguous launch is never permission to run a second builder.
     try {
       const r = await api('t3_thread_launch', launch)
@@ -113,8 +129,10 @@
     }
   }
   if (!threadId || !/^[a-f0-9]{16}$/.test(id)) throw Error('missing job identity')
+  const record = JSON.parse(await shell('cat ~/.local/state/cook/mac/'+id+'.json'))
+  const {environmentId,projectId,macRoot} = record
+  const thread = {environmentId, threadId}
   if (op === 'collect') {
-    const record = JSON.parse(await shell('cat ~/.local/state/cook/mac/'+id+'.json'))
     if (record.result) return record.result
     let cursor, patch
     do {
@@ -146,13 +164,12 @@
   }
   if (op === 'close') return transfer('close',id)
   if (op === 'clean') {
-    const record = JSON.parse(await shell('cat ~/.local/state/cook/mac/'+id+'.json'))
     const r = await api('t3_thread_read',{...thread,limit:1})
     if (!record.result || r.thread.branch !== record.branch || r.thread.projectId !== projectId)
       throw Error('not the collected worktree')
     return api('t3_thread_send',{...thread,clientRequestId:'clean-'+id,
       message:'!nopii Linux verified and applied the result. Cleanup only. Run python3 "$HOME/.local/state/cook/cook-'+id+
-        '/worker.pyz" clean '+record.result.sha+'. On failure preserve everything. On success show git status --porcelain --ignored, verify clean and HEAD merged into main, then from '+macRoot+
+        '/worker.pyz" clean '+record.result.sha+'. On failure preserve everything. On success show git status --porcelain --ignored, verify clean and HEAD is an ancestor of the primary checkout HEAD, then from '+quote(macRoot)+
         ' run git worktree remove on your exact worktree (no force), delete only your merged branch with git branch -d '+record.branch+
         ', remove only this job’s worker.pyz, plan.md and state.json, and verify removal. No other edits or agents.'})
   }

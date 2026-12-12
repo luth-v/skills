@@ -23,12 +23,13 @@ test('force local does not probe the other machine',async()=>{
 })
 const request={op:'start',mode:'auto',workspace:'/mkr/repo/.worktrees/test',base:'a'.repeat(40),
   provider:'codex',model:'gpt-6.3-astra',safe:true}
-const fake={exec_command:async()=>({exit_code:0,output:'{"root":"/mkr/repo","environmentId":"mac"}'}),
+const fake={exec_command:async({cmd})=>cmd.includes('/slop/other/') ? {exit_code:1,output:'outside scope'} :
+    {exit_code:0,output:'{"repo":"/mkr/repo","environmentId":"mac"}'},
   mcp__t3_code__t3_environment_links:async()=>({structuredContent:{links:[]}})}
 test('offline and unapproved jobs do not launch',async()=>{
   assert.equal((await route(fake,request)).route,'local')
   assert.equal((await route(fake,{...request,mode:'mac'})).route,'stop')
-  assert.match((await route(fake,{...request,workspace:'/slop/amanahfy/.worktrees/test'})).reason,/scope/)
+  assert.match((await route(fake,{...request,workspace:'/slop/other/.worktrees/test'})).reason,/scope/)
   assert.match((await route(fake,{...request,safe:false})).reason,/scope/)
 })
 test('checksum handover refuses results from a different branch', async()=>{
@@ -47,19 +48,32 @@ test('invalid request releases the slot, ambiguous launch preserves it',async()=
       exec_command:async({cmd})=>{
         calls.push(cmd)
         let output=''
-        if(cmd.startsWith('cat ')) output=JSON.stringify({root:'/mkr/repo',environmentId:'mac',macRoot:'/mac/repo'})
+        const source={repo:'/amy/repo',scope:'amy',environmentId:'mac'}
+        if(cmd.includes("'inspect'")) output=JSON.stringify(source)
         if(cmd.includes('uuid')) output='abcd1234abcd1234'
-        if(cmd.includes("'prepare'")) output=JSON.stringify({id:'abcd1234abcd1234',branch:'cook-abcd1234abcd1234'})
+        if(cmd.includes("'prepare'")) output=JSON.stringify({...source,project:code==='timeout'?{projectId:'p',macRoot:'/mac/repo'}:null,id:'abcd1234abcd1234',branch:'cook-abcd1234abcd1234'})
         return {exit_code:0,output}
       },
       mcp__t3_code__t3_environment_links:wrapped({links:[{environmentId:'mac',status:'reachable',access:'full-access'}]}),
       mcp__t3_code__t3_environment_read:wrapped({machine:mac}),
+      mcp__t3_code__t3_project_create:async args=>{
+        calls.push('create')
+        assert.deepEqual(args,{title:'cook-amy-repo',environmentId:'mac'})
+        return {structuredContent:{id:'p',workspaceRoot:'/mac/repo'}}
+      },
       mcp__t3_code__t3_project_read:wrapped({workspaceRoot:'/mac/repo'}),
       mcp__t3_code__t3_thread_list:wrapped({threads:[]}),
       mcp__t3_code__orchestrator_capabilities:wrapped({providers:[{providerInstanceId:'codex',models:[{id:request.model}]}]}),
       mcp__t3_code__t3_thread_launch:async()=>({content:[{text:JSON.stringify({code})}]})
     }
     const result=await route(mock,{...request,mode:'mac'})
+    assert.equal(calls.includes('create'),code==='invalid_request')
+    assert.ok(calls.some(c=>c.includes("'bind'")))
+    if(result.launch) {
+      assert.equal(result.launch.workspaceStrategy.baseRef,'HEAD')
+      assert.ok(result.launch.message.startsWith('!nopii'))
+      assert.ok(!result.launch.message.includes('work/mkr/AGENTS'))
+    }
     assert.equal(result.route,code==='invalid_request'?'stop':'reconcile')
     assert.equal(calls.some(c=>c.includes("'release'")),code==='invalid_request')
   }

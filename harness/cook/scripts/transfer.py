@@ -59,11 +59,39 @@ def package(job, plan, archive):
         z.writestr("job.json", json.dumps(job))
 
 
-def prepare(job, plan, stage):
+def identify(config):
     root()
-    config = json.loads(CONFIG.read_text())
     common = Path(git("rev-parse", "--git-common-dir").decode().strip()).resolve()
-    require(common == Path(config["root"]).resolve() / ".git", "unapproved repository")
+    repo = common.parent
+    work = Path.cwd()
+    locations = (repo / ".worktrees", Path.home() / ".t3/worktrees")
+    require(common.name == ".git" and any(parent in work.parents for parent in locations)
+            and Path(git("rev-parse", "--absolute-git-dir").decode().strip()).resolve().parent
+            == common / "worktrees", "outside repository worktrees")
+    matches = [name for name, rule in config["scopes"].items()
+               if ("parent" in rule and repo.parent == Path(rule["parent"]).resolve())
+               or ("repo" in rule and repo == Path(rule["repo"]).resolve())]
+    require(len(matches) == 1 and re.fullmatch(r"[a-z0-9-]+", matches[0])
+            and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", repo.name), "outside configured scope")
+    return dict(scope=matches[0], repo=str(repo), environmentId=config["environmentId"])
+
+
+def source_ref(base):
+    refs = git("for-each-ref", "--points-at", base, "--format=%(refname:short)",
+               "refs/remotes/origin").decode().splitlines()
+    default = git("for-each-ref", "--format=%(symref:short)", "refs/remotes/origin/HEAD").decode().strip()
+    if default and default in refs:
+        return default
+    names = [r for r in refs if r not in ("origin", "origin/HEAD")]
+    if len(names) == 1:
+        return names[0]
+    return base
+
+
+def prepare(job, plan, stage):
+    config = json.loads(CONFIG.read_text())
+    job.update(identify(config))
+    job["sourceRef"] = source_ref(job["base"])
     require(str(Path.cwd()) == job["workspace"], "workspace mismatch")
     require(rev("HEAD") == job["base"], "wrong base")
     require(stage in ("implementation", "fix"), "local stage")
@@ -95,15 +123,21 @@ def apply(job, sha, encoded):
 def main():
     os.umask(0o077)
     op, key = sys.argv[1:3]
+    if op == "inspect":
+        os.chdir(key)
+        print(json.dumps(identify(json.loads(CONFIG.read_text()))))
+        return
     require(re.fullmatch("[a-f0-9]{16}", key), "bad ID")
     STATE.mkdir(mode=0o700, parents=True, exist_ok=True)
     lock = STATE / "active"
     record = STATE / (key + ".json")
     if op == "prepare":
-        _, _, _, workspace, plan, base, stage = sys.argv
+        _, _, _, workspace, plan, base, stage, expected = sys.argv
         os.chdir(workspace)
         content = Path(plan).read_text()
         job = prepare(dict(id=key, workspace=workspace, base=base), content, stage)
+        require(json.loads(expected) == {k: job[k] for k in ("scope", "repo", "environmentId")},
+                "source changed")
         with lock.open("x") as f:
             f.write(key)
         try:
@@ -111,6 +145,9 @@ def main():
                 archive = Path(temp) / "worker.pyz"
                 package(job, content, archive)
                 job.update(send(job, archive))
+            mapping = STATE / "projects.json"
+            projects = json.loads(mapping.read_text()) if mapping.exists() else {}
+            job["project"] = projects.get(job["environmentId"], {}).get(job["repo"])
             record.write_text(json.dumps(job))
             print(json.dumps(job))
         except BaseException:
@@ -122,7 +159,19 @@ def main():
         return
     require(lock.read_text() == key, "not the active job")
     job = json.loads(record.read_text())
-    if op == "apply":
+    if op == "bind":
+        target = dict(projectId=sys.argv[3], macRoot=sys.argv[4])
+        mapping = STATE / "projects.json"
+        projects = json.loads(mapping.read_text()) if mapping.exists() else {}
+        entries = projects.setdefault(job["environmentId"], {})
+        require(entries.setdefault(job["repo"], target) == target, "project mapping changed")
+        require(list(entries.values()).count(target) == 1, "project already assigned")
+        temp = mapping.with_suffix(".tmp")
+        temp.write_text(json.dumps(projects, indent=2) + "\n")
+        temp.replace(mapping)
+        job.update(target)
+        record.write_text(json.dumps(job))
+    elif op == "apply":
         os.chdir(job["workspace"])
         require("result" not in job, "already applied")
         result = apply(job, sys.argv[3], sys.argv[4])
