@@ -1,0 +1,98 @@
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
+import transfer
+from worker import git, rev, snapshot, check_files
+
+
+class Transfer(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.addCleanup(os.chdir, Path.cwd())
+        self.home = Path(tmp.name).resolve()
+        self.linux, self.mac = self.home / 'linux', self.home / 'mac'
+        for work in (self.linux, self.mac):
+            repo = self.home / (work.name + '-repo')
+            repo.mkdir()
+            os.chdir(repo)
+            git('init', '-qb', 'main')
+            Path('tracked').write_text(work.name)
+            Path('delete').write_text('old')
+            Path('.gitignore').write_text('ignored\n')
+            git('add', '.')
+            git('-c','user.name=Cook','-c','user.email=cook@example.invalid',
+                '-c','commit.gpgsign=false','commit','-qm','initial')
+            git('worktree','add','-q','-b','cook-test',str(work))
+        os.chdir(self.linux)
+        self.job = dict(id='test',branch='cook-test',workspace=str(self.linux),base=rev('HEAD'))
+        self.plan = 'WORKSPACE: ' + str(self.linux)
+        old = transfer.CONFIG
+        self.addCleanup(setattr,transfer,'CONFIG',old)
+        transfer.CONFIG = self.home / 'config'
+        transfer.CONFIG.write_text(json.dumps(dict(root=str(self.home / 'linux-repo'))))
+        self.app = self.home / 'worker.pyz'
+
+    def worker(self,*args):
+        return subprocess.check_output([sys.executable,str(self.app),*args],text=True)
+
+    def test_fix_round_trip(self):
+        Path('tracked').write_text('staged')
+        git('add','tracked')
+        Path('tracked').write_text('unstaged')
+        Path('new').write_text('first implementation')
+        Path('ignored').write_text('never send')
+        original_index = git('write-tree')
+        transfer.prepare(self.job,self.plan,'fix')
+        transfer.package(self.job,self.plan,self.app)
+        os.chdir(self.mac)
+        self.worker('start')
+        self.assertFalse(Path('ignored').exists())
+        self.assertEqual(Path('tracked').read_text(),'unstaged')
+        self.assertEqual(Path('new').read_text(),'first implementation')
+        Path('delete').unlink()
+        Path('new').write_text('fixed')
+        Path('binary').write_bytes(b'\0\x01\x02')
+        Path('binary').chmod(0o755)
+        _,_,sha,encoded = self.worker('finish').split()
+        os.chdir(self.linux)
+        with self.assertRaisesRegex(ValueError,'checksum'):
+            transfer.apply(self.job,'0'*64,encoded)
+        Path('concurrent').touch()
+        with self.assertRaisesRegex(ValueError,'Linux changed'):
+            transfer.apply(self.job,sha,encoded)
+        Path('concurrent').unlink()
+        transfer.apply(self.job,sha,encoded)
+        self.assertEqual(git('write-tree'),original_index)
+        self.assertEqual(Path('new').read_text(),'fixed')
+        self.assertEqual(Path('binary').read_bytes(),b'\0\x01\x02')
+        self.assertTrue(os.access('binary',os.X_OK))
+        self.assertFalse(Path('delete').exists())
+        os.chdir(self.mac)
+        self.worker('clean',sha)
+        self.assertFalse(git('status','--porcelain'))
+        self.assertEqual(Path('tracked').read_text(),'mac')
+
+    def test_private_or_dirty(self):
+        with self.assertRaises(ValueError):
+            transfer.prepare(self.job,self.plan+'\n### Private evidence','implementation')
+        Path('untracked').touch()
+        with self.assertRaises(ValueError):
+            transfer.prepare(self.job,self.plan,'implementation')
+        Path('.env').touch()
+        with self.assertRaises(ValueError):
+            check_files(snapshot())
+        Path('.env').unlink()
+        Path('outside').symlink_to('../elsewhere')
+        with self.assertRaises(ValueError):
+            check_files(snapshot())
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -4,13 +4,14 @@ description: >-
   Take a task agreed in this thread to a PR, or to merged with "serve", on T3
   Code delegated tasks, light or full by risk. Use for /cook, "cook it", or
   "cook and serve".
-argument-hint: "[and serve] [light|full] [STAGE=driverKind model [effort] | GATE=assume | DRAFT=yes | WORKSPACE=/abs/path | HANDOFF=/path RESUME=stage | VISUALIZE=off]"
+argument-hint: "[local|mac|auto] [and serve] [light|full] [STAGE=driverKind model [effort] | GATE=assume | DRAFT=yes | WORKSPACE=/abs/path | HANDOFF=/path RESUME=stage | VISUALIZE=off]"
 ---
 
 # Cook
 
-Cook turns an agreed task into a PR. Each stage is a fresh T3 Code delegated
-task (`delegate_task`), on any provider T3 offers.
+Cook turns an agreed task into a PR. Each stage uses a fresh T3 Code agent.
+Use `delegate_task` locally. On configured Linux hosts, route eligible builds
+and fixes with [Mac workers](mac.md). Keep this parent on Linux.
 
 **The parent orchestrates**: it sizes the run, writes the handoff, spawns the
 stages, talks to the user, and looks after the PR. Stage agents do the building
@@ -34,6 +35,9 @@ Cook needs T3 Code. Without the `t3-code` tools (`orchestrator_capabilities`,
 
 Keys:
 
+- `/cook` or `/cook auto` picks a machine for the build. `/cook local` skips
+  remote checks. `/cook mac` requires an eligible Mac. Parse only a standalone
+  leading mode. Record the choice as `MACHINE: auto|local|mac` for resume.
 - `light` or `full`: the size, overriding your pick.
 - `PRE_REVIEW=`, `IMPLEMENTATION=`, `POST_REVIEW=`, `FIX=`, `VISUALIZE=`: that
   stage's `driverKind model [effort]`.
@@ -91,11 +95,16 @@ to `xhigh`. Explicit stage overrides take precedence.
    `reasoningEffort` (Codex), `thought_level` (Antigravity), `variant`
    (OpenCode). A model with none runs without it.
 3. **Say** one plain line: what is happening now, and on which model.
-4. **Spawn** with `delegate_task`, `mode: async`, a fresh `clientRequestId`, and
+4. **Dispatch.** Before IMPLEMENTATION and FIX, follow [Mac workers](mac.md)
+   when `~/.config/cook/mac.json` exists and the mode isn't local. A Mac stage
+   replaces the local spawn. Continue from the next flow step after collecting
+   and verifying its work. Never launch both. Without configuration, use
+   local unless Mac was explicitly required, in which case report the gap.
+5. **Spawn locally** with `delegate_task`, `mode: async`, a fresh `clientRequestId`, and
    the stage prompt. End the turn; T3 wakes you when it finishes. When it does,
    say in one plain line what came out.
 
-Every stage prompt carries the handoff path, the stage clause, the line `your
+Every local stage prompt carries the handoff path, the stage clause, the line `your
 checkout is the handoff's WORKSPACE:; change code only there`, and this
 **loading rule**, verbatim: the user invoked this pipeline, which authorises
 every skill a stage names, including user-invocation-only ones. Load `/<skill>`
@@ -196,5 +205,5 @@ word. Under `GATE=assume` nobody is there to say it, so it is a stage failure.
    leftovers), and the handoff path. With a locked prototype, do the Report part
    of `locked-prototype.md` too.
 
-A stage failure stops the run: note it on the handoff and report it, without a
+A failure after dispatch stops the run: note it on the handoff and report it, without a
 retry. The account switch above is the one exception.

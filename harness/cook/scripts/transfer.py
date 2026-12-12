@@ -1,0 +1,141 @@
+"""Linux-side transport. Never attach a file to a page or copy a Git config."""
+import base64
+import gzip
+import io
+import json
+import os
+from pathlib import Path
+import re
+import runpy
+import shutil
+import subprocess
+import sys
+import tempfile
+import zipfile
+
+from worker import git, rev, root, snapshot, check_files, digest, require
+
+STATE = Path.home() / ".local/state/cook/mac"
+CONFIG = Path.home() / ".config/cook/mac.json"
+
+
+def close(job):
+    subprocess.run(["mac-ab", "done"], env=dict(os.environ, AGENT_BROWSER_SESSION=job["session"]),
+                   check=True, stdout=subprocess.DEVNULL)
+
+
+def send(job, file):
+    os.environ["AGENT_BROWSER_SESSION"] = job["session"]
+    client = runpy.run_path(shutil.which("mac-ab"))
+    def call(op, args):
+        reply = client["call"](op, args)
+        require(reply.get("code") == 0, f"bridge {op} failed")
+        return reply
+    size, sha = client["read_upload"](str(file))
+    status = json.loads(subprocess.check_output(["mac-ab", "status"]))
+    require(status.get("ready") and not status.get("locked"), "bridge unavailable")
+    call("open", ["http://127.0.0.1:3773/.well-known/t3/environment"])
+    upload = call("put-start", [file.name, str(size), sha])["id"]
+    require(re.fullmatch(r"u[0-9]+", upload), "invalid transfer id")
+    with file.open("rb") as source:
+        while source.tell() < size:
+            offset = source.tell()
+            chunk = source.read(client["UPLOAD_PART"])
+            require(chunk, "short input")
+            call("put-part", [upload, str(offset), base64.b64encode(chunk).decode()])
+    return {"path": f'.local/share/mac-ab/uploads/{job["session"]}/{upload}/{file.name}',
+            "sha": sha}
+
+
+def package(job, plan, archive):
+    tree = job["tree"]
+    check_files(tree)
+    objects = git("ls-tree", "-rt", "--format=%(objectname)", tree)
+    pack = git("pack-objects", "--stdout", data=tree.encode() + b"\n" + objects)
+    with zipfile.ZipFile(archive, "w") as z:
+        z.write(Path(__file__).with_name("worker.py"), "__main__.py")
+        z.writestr("tree.pack", pack)
+        z.writestr("plan.md", plan)
+        z.writestr("job.json", json.dumps(job))
+
+
+def prepare(job, plan, stage):
+    root()
+    config = json.loads(CONFIG.read_text())
+    common = Path(git("rev-parse", "--git-common-dir").decode().strip()).resolve()
+    require(common == Path(config["root"]).resolve() / ".git", "unapproved repository")
+    require(str(Path.cwd()) == job["workspace"], "workspace mismatch")
+    require(rev("HEAD") == job["base"], "wrong base")
+    require(stage in ("implementation", "fix"), "local stage")
+    require(stage == "fix" or not git("status", "--porcelain"), "dirty input")
+    require("WORKSPACE: " + job["workspace"] in plan and not re.search(
+        r"(?im)^#+\s*(private evidence|locked prototype)|^BASE_DIRTY: yes|"
+        r"-----BEGIN .*PRIVATE KEY|(?:password|api[_-]?key|token)\s*[:=]\s*\S", plan),
+        "handoff must stay local")
+    job.update(tree=snapshot(), session="chrome-cook-" + job["id"],
+               branch="cook-" + job["id"], index=git("write-tree").decode().strip())
+    return job
+
+
+def apply(job, sha, encoded):
+    root()
+    require(str(Path.cwd()) == job["workspace"] and rev("HEAD") == job["base"]
+            and snapshot() == job["tree"] and git("write-tree").decode().strip() == job["index"],
+            "Linux changed since dispatch")
+    require(len(encoded) <= 96000, "oversized transfer")
+    with gzip.GzipFile(fileobj=io.BytesIO(base64.b64decode(encoded, validate=True))) as f:
+        data = f.read(4 * 1024**2 + 1)
+    require(len(data) <= 4 * 1024**2 and digest(data) == sha, "patch checksum mismatch")
+    if data:
+        git("apply", "--check", "--binary", "-", data=data)
+        git("apply", "--binary", "-", data=data)
+    return {"sha": sha, "bytes": len(data), "tree": snapshot()}
+
+
+def main():
+    os.umask(0o077)
+    op, key = sys.argv[1:3]
+    require(re.fullmatch("[a-f0-9]{16}", key), "bad ID")
+    STATE.mkdir(mode=0o700, parents=True, exist_ok=True)
+    lock = STATE / "active"
+    record = STATE / (key + ".json")
+    if op == "prepare":
+        _, _, _, workspace, plan, base, stage = sys.argv
+        os.chdir(workspace)
+        content = Path(plan).read_text()
+        job = prepare(dict(id=key, workspace=workspace, base=base), content, stage)
+        with lock.open("x") as f:
+            f.write(key)
+        try:
+            with tempfile.TemporaryDirectory() as temp:
+                archive = Path(temp) / "worker.pyz"
+                package(job, content, archive)
+                job.update(send(job, archive))
+            record.write_text(json.dumps(job))
+            print(json.dumps(job))
+        except BaseException:
+            try:
+                close(job)
+            finally:
+                lock.unlink()
+            raise
+        return
+    require(lock.read_text() == key, "not the active job")
+    job = json.loads(record.read_text())
+    if op == "apply":
+        os.chdir(job["workspace"])
+        require("result" not in job, "already applied")
+        result = apply(job, sys.argv[3], sys.argv[4])
+        job["result"] = result
+        record.write_text(json.dumps(job))
+        print(json.dumps(result))
+    elif op == "close":
+        close(job)
+    elif op == "release":
+        lock.unlink()
+    else:
+        raise ValueError(op)
+
+
+if __name__ == "__main__":
+    main()

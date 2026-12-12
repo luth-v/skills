@@ -1,0 +1,131 @@
+"""Cook worktree snapshots. Only Git objects reachable from the input tree travel."""
+import base64
+import gzip
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import zipfile
+
+
+def require(ok, error):
+    if not ok:
+        raise ValueError(error)
+
+
+def git(*args, data=None, env=None):
+    return subprocess.run(["git", *args], input=data, stdout=subprocess.PIPE,
+                          env=env, check=True).stdout
+
+
+def rev(name):
+    return git("rev-parse", "--verify", name).decode().strip()
+
+
+def snapshot():
+    # Preserve the real index, including any split staged/unstaged edits.
+    with tempfile.TemporaryDirectory() as temp:
+        env = dict(os.environ, GIT_INDEX_FILE=str(Path(temp) / "index"))
+        git("read-tree", git("write-tree").decode().strip(), env=env)
+        git("add", "-A", "--", ".", env=env)
+        return git("write-tree", env=env).decode().strip()
+
+
+def check_files(tree):
+    for row in git("ls-tree", "-rz", tree).split(b"\0"):
+        if not row:
+            continue
+        mode, path = row.split(b"\t", 1)
+        require(not mode.startswith(b"160000"), "submodule needs local execution")
+        if mode.startswith(b"120000"):
+            target = git("cat-file", "blob", mode.split()[-1].decode())
+            require(not os.path.isabs(target) and
+                    os.path.normpath(os.path.join(os.path.dirname(path), target)).split(b"/")[0]
+                    not in (b"..", b".git"), "external link needs local execution")
+        name = path.split(b"/")[-1].lower()
+        require(not (name in (b".env", b".netrc", b".npmrc", b".git-credentials")
+                     or name.endswith((b".pem", b".key", b".p12"))
+                     or (name.startswith(b".env.") and name not in
+                         (b".env.example", b".env.sample", b".env.template"))),
+                "sensitive filename, keep local")
+
+
+def root():
+    require(Path(git("rev-parse", "--show-toplevel").decode().strip()) == Path.cwd()
+            and Path(".git").is_file(), "expected isolated linked worktree")
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def start():
+    root()
+    with zipfile.ZipFile(sys.argv[0]) as z:
+        job = json.loads(z.read("job.json"))
+        require(git("branch", "--show-current").decode().strip() == job["branch"],
+                "wrong worker branch")
+        require(not git("status", "--porcelain", "--ignored"), "nonempty worker")
+        git("index-pack", "--stdin", data=z.read("tree.pack"))
+        tree = job["tree"]
+        check_files(tree)
+        # Only the index and files of this disposable worktree change. Its
+        # branch stays at the original Mac commit for safe retirement.
+        git("read-tree", "-m", "-u", "HEAD", tree)
+        require(snapshot() == tree, "input tree mismatch")
+        state = Path(sys.argv[0]).resolve().parent
+        job["root"] = str(Path.cwd())
+        job["head"] = rev("HEAD")
+        (state / "state.json").write_text(json.dumps(job))
+        plan = z.read("plan.md").decode().replace(job["workspace"], str(Path.cwd()))
+        (state / "plan.md").write_text(plan)
+        print("READY", tree, state / "plan.md")
+
+
+def patch(job):
+    root()
+    require(str(Path.cwd()) == job["root"] and rev("HEAD") == job["head"]
+            and git("branch", "--show-current").decode().strip() == job["branch"],
+            "worker checkout changed")
+    tree = snapshot()
+    check_files(tree)
+    return git("diff", "--no-ext-diff", "--no-textconv", "--binary", "--full-index",
+               "--src-prefix=a/", "--dst-prefix=b/", job["tree"], tree)
+
+
+def finish(job):
+    data = patch(job)
+    encoded = base64.b64encode(gzip.compress(data)).decode()
+    require(len(data) <= 4 * 1024**2 and len(encoded) <= 96000,
+            "large patch: retain worker for manual recovery")
+    # T3 stores command output separately from model-written text.
+    print("COOK_PATCH", job["id"], digest(data), encoded)
+
+
+def clean(job, expected):
+    require(digest(patch(job)) == expected, "uncollected changes on Mac")
+    require(not git("diff", "--name-only", "--diff-filter=U"), "conflicts")
+    require(not git("ls-files", "--other", "--ignored", "--exclude-standard"),
+            "ignored files present, inspect before cleanup")
+    git("add", "-A", "--", ".")
+    require(digest(patch(job)) == expected, "worker changed during cleanup")
+    git("restore", "--staged", "--worktree", "--source=HEAD", "--", ".")
+    require(not git("status", "--porcelain", "--ignored"), "worker not clean")
+    print("CLEAN", job["branch"])
+
+
+if __name__ == "__main__":
+    state = Path(sys.argv[0]).resolve().parent
+    if sys.argv[1] == "start":
+        start()
+    else:
+        job = json.loads((state / "state.json").read_text())
+        if sys.argv[1] == "finish":
+            finish(job)
+        elif sys.argv[1] == "clean":
+            clean(job, sys.argv[2])
+        else:
+            raise ValueError("unknown worker operation")
