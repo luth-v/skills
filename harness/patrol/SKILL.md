@@ -20,7 +20,7 @@ The Patrol parent is a thin orchestrator: it runs the shell, spawns the Guards a
 - **Mode.** `night` → Night patrol. Bare `/patrol` or `inspect` → Inspection.
 - **Area.** The remaining bare tokens. An existing path means that path's tracked files, and a glob (with `*`) means the tracked files it matches. Anything else means the tracked paths that contain the name (case-insensitive). No area means the whole repo.
 - **Repos.** Without `REPO=` keys, the patrol has one repo: `ROOT` is the repo root of the cwd, named after its basename, with the bare-token area. `REPO=<name>:<abs root>[:<area>]`, given two or more times, makes a **Joint patrol**: `<name>` is a short `[a-z0-9-]` label, and `<area>` follows the **Area** rule inside that repo. A Joint patrol takes no bare area tokens. One `REPO=`, a bare area beside `REPO=`, a repeated name, or a root that is not a git repo root → `idle: bad invoke: REPO`.
-- **Keys.** `GUARD=` and `HQ=` override the **Models** rows, in both modes. `GUARDS=<n>` (default 5) is how many Guards run in parallel. `LEADS=<n>` (default 15) is how many Leads each Guard may follow. Both take a positive integer; anything else → `idle: bad invoke: <key>`. `SEAM=<name>:<area>` (Joint patrol only, repeatable) adds a **Seam Guard**, whose start file is drawn from that area of repo `<name>`. A Joint patrol needs `GUARDS` ≥ repos + seams → else `idle: bad invoke: GUARDS`.
+- **Keys.** `GUARD=` and `HQ=` override the **Models** rows, in both modes. `GUARDS=<n>` (default 3) is how many Guards run in parallel. `LEADS=<n>` (default 15) is how many Leads each Guard may follow. Both take a positive integer; anything else → `idle: bad invoke: <key>`. `SEAM=<name>:<area>` (Joint patrol only, repeatable) adds a **Seam Guard**, whose start file is drawn from that area of repo `<name>`. A Joint patrol needs `GUARDS` ≥ repos + seams → else `idle: bad invoke: GUARDS`.
 - **Night patrol only.** Optional `CAP=<positive integer>` limits total open Patrol PRs across all participating repos. Omit for no limit. Invalid → `idle: bad invoke: CAP`. `DRAFT=yes|no` (default `yes`): whether each PR opens as a draft. Stage model overrides (`PRE_REVIEW=`, `IMPLEMENTATION=`, `POST_REVIEW=`, `FIX=`, `VISUALIZE=<model>`) go to cook unchanged, in cook's shape. Patrol sets cook's `GATE`, `DRAFT`, `HANDOFF`, `WORKSPACE`, and `RESUME` itself, so those keys, `VISUALIZE=off`, and any other DRAFT value → `idle: bad invoke: <key>`.
 - An Inspection takes only `GUARD=`, `HQ=`, `GUARDS=`, `LEADS=`, `REPO=`, and `SEAM=`; any other key → `idle: bad invoke: <key>`.
 
@@ -31,9 +31,19 @@ Done when the mode, the repos with their areas, the seams, `GUARD`, `HQ`, `GUARD
 | Role    | Default (`driverKind model [effort]`) |
 | ------- | ------------------------------------- |
 | `GUARD` | `antigravity gemini-4-neon medium`    |
-| `HQ`    | `antigravity gemini-4-neon xhigh`     |
+| `HQ`    | `codex gpt-6.3-astra medium`          |
 
-Cook's stages use cook's own defaults unless the invoke line overrides them.
+For Night patrol only, pass these overrides to Cook. Explicit invoke overrides win. Use Cook's size decision and recompute at each stage if light becomes full. Leave other Cook users unchanged.
+
+| Stage | Light | Full |
+| --- | --- | --- |
+| PRE_REVIEW | skipped | `claudeAgent claude-opus-5-5 high` on the project's Claude seat |
+| IMPLEMENTATION | `codex gpt-6.3-astra medium` | `codex gpt-6.3-astra high` |
+| POST_REVIEW | `codex gpt-6.3-astra high` | same |
+| FIX | `codex gpt-6.3-astra medium` | same |
+| VISUALIZE | `antigravity gemini-4-neon medium` | same |
+
+Scheduled runs use the caller's quota preflight. On this machine `python3 ~/.agents/skills/patrol/quota.py` checks Neon and Astra. For project-only runs, check `python3 ~/.agents/skills/patrol/quota.py <CLAUDE_INSTANCE>` immediately before Full pre-review only. A nonzero exit means unavailable (at least 90% used, missing or older than 30 minutes). A project-only run must stop on a missing seat or usage limit, without retrying on a personal account or skipping a required review. Clean up and end on `idle: quota unavailable (<provider>)`. If a paired PR already opened, follow step 7's partial-failure rule.
 
 ## Runtime
 
@@ -92,8 +102,8 @@ Steps 1–3 and Cleanup run once per repo; each binds that repo's `ROOT`, `WT`, 
 
    Without `shuf` (macOS), use `awk -v n="$N" 'BEGIN{srand()} {l[NR]=$0} END{for (i=NR; i>1; i--) {j=int(rand()*i)+1; t=l[i]; l[i]=l[j]; l[j]=t} for (i=1; i<=NR && i<=n; i++) print l[i]}'` in its place. Fewer candidates than `GUARDS` runs one Guard per file. Done when at least one path is bound; the number of paths is the number of Guards. An empty draw → `idle: area not found`.
 
-5. **Guards.** Spawn one Guard per start file, all at once, each with `GUARD`. Prompt, in order:
-   1. the **Guard job**, with `LEADS` filled in,
+5. **Guards.** For Night patrol, assign the first Seam Guard (otherwise the first Guard) the **Control coverage** brief below in addition to its normal scope. Use one existing slot. Spawn one Guard per start file, all at once, each with `GUARD`. Prompt, in order:
+   1. the **Guard job**, with `LEADS` filled in, plus **Control coverage** for the assigned Guard,
    2. **Report bar** and **Report shape**, pasted verbatim (a Guard sees no parent chat and never reads this file),
    3. the mode, every repo's name, area, `$WT`, and `SHA`, that Guard's start file (and, for a Seam Guard, that it is one), and the open-PR list,
    4. the stage clause and scope line.
@@ -109,7 +119,7 @@ Steps 1–3 and Cleanup run once per repo; each binds that repo's `ROOT`, `WT`, 
      > Night patrol: restore the intended behaviour across the verified paths and pin the final outcome with a regression test (or correct the cited docs for a docs-only defect). Exclude every deferred item. If the fix turns out to require a change to money calculations, settlement, permissions policy, migrations or backfills, stop and report the decision needed before publishing. Every architecture or product/UX change any stage notices goes under `### Seen, not acted on`, never into the plan.
 
      With two or more PR repos, add a `## Paired change` section before `## Suggested skills`: this repo's part of the fix (from **Repos**), the full merge order, and every earlier repo's `patrol/<slug>` branch and PR URL. Then: "This PR merges after those. Build against their unmerged `patrol/<slug>` branches the way this repo's docs say to build against an unmerged change in another repo."
-   - Run the pipeline (see **Runtime**) with `HANDOFF=<path> WORKSPACE=$WT GATE=assume`, plus `DRAFT=yes` when `DRAFT` is `yes`, plus the pass-through overrides.
+   - Run the pipeline (see **Runtime**) with `HANDOFF=<path> WORKSPACE=$WT GATE=assume`, plus `DRAFT=yes` when `DRAFT` is `yes`, plus the Patrol **Models** table and pass-through overrides.
    - Done with that repo when the pipeline reported a PR URL. A stage failure stops the loop: the `workspace dirty` stage failure is `workspace dirty`, any other is `<stage> failed`. A failure in the first PR repo → `idle: <that failure>`. A later one leaves the earlier PRs open: append to each earlier PR's description "Paired follow-up in `<name>` failed at `<failure>`; that part needs a manual change."
 
    With two or more PRs open, append a `Paired PRs` section to every one of them: the merge order, each PR as a link, and "merge in this order". To append, read the live description and write it back with the section added: GitHub, `gh pr view <url> -R "$GH_REPO" --json body` then `gh pr edit <url> -R "$GH_REPO" --body-file <file>`; Bitbucket, from `ROOT`, `bitbucket-api GET /repositories/$BB_REPO/pullrequests/<id>?fields=description` then `bitbucket-api PUT /repositories/$BB_REPO/pullrequests/<id> @<file>` with `{"description": …}`.
@@ -127,13 +137,17 @@ Steps 1–3 and Cleanup run once per repo; each binds that repo's `ROOT`, `WT`, 
 
    The remote branch stays when a PR exists. Done when every `$WT` is gone from disk and from `git worktree list`, no local `patrol/<slug>` remains, and each `ROOT`'s HEAD and `git status --porcelain` match its step-1 snapshot. Report a mismatch on the line above the closing line.
 
-**Closing line.** A Night patrol's last output line is exactly `pr: <url>` (one URL per PR, space-separated, in merge order), `pr: <url> … (<name> failed: <failure>)` when a later PR repo failed, or `idle: <reason>`. An Inspection reports in chat; an idle Inspection also ends on `idle: <reason>`. Idle reasons: `defer failed`, `deferred`, `pr cap reached (<count> open)`, `needs t3`, `bad invoke: <key>`, `gh missing`, `bitbucket unavailable`, `<platform> failed`, `fetch failed`, `area not found`, `nothing met the bar`, `guard failed`, `hq dismissed`, `hq failed`, `<role> wrote files`, `workspace dirty`, `<stage> failed`.
+**Closing line.** A Night patrol's last output line is exactly `pr: <url>` (one URL per PR, space-separated, in merge order), `pr: <url> … (<name> failed: <failure>)` when a later PR repo failed, or `idle: <reason>`. An Inspection reports in chat; an idle Inspection also ends on `idle: <reason>`. Idle reasons: `quota unavailable (<provider>)`, `defer failed`, `deferred`, `pr cap reached (<count> open)`, `needs t3`, `bad invoke: <key>`, `gh missing`, `bitbucket unavailable`, `<platform> failed`, `fetch failed`, `area not found`, `nothing met the bar`, `guard failed`, `hq dismissed`, `hq failed`, `<role> wrote files`, `workspace dirty`, `<stage> failed`.
 
 ## Deferred findings
 
-Only the parent writes these, outside all repos. For each **Review** or **Batch** entry (include SHA, scenario, rule, paths, impact, proposed verification and reason even alongside a confirmation) under **Seen, not acted on** (or a cap-blocked Report), save a Markdown note in `~/.local/state/cook/patrol/<repo names joined with +>/<ISO year-week>/<review|batch>/`. Use a stable kebab-case filename from the affected boundary and broken rule. Reuse the note for the same cause, preserving distinct examples and existing reviewer notes. Include SHA, scenario, rule, paths, impact, proposed verification and reason for deferral. If saving fails, surface the unsaved entries in chat and stop before cooking with `idle: defer failed`. Print saved paths above the closing line. Never launch a follow-up automatically.
+Only the parent writes these, outside all repos. Security and control-coverage entries are private. Save them under `review/` with a neutral filename and owner-only permissions (`umask 077`, files 0600). Omit sensitive data. Strip these entries entirely before any Cook handoff, PR, publication or maintenance sweep. In chat report only a private review is needed and the note path. If saving fails give only a generic error. These exceptions override the general instructions below. For each **Review** or **Batch** entry (include SHA, scenario, rule, paths, impact, proposed verification and reason even alongside a confirmation) under **Seen, not acted on** (or a cap-blocked Report), save a Markdown note in `~/.local/state/cook/patrol/<repo names joined with +>/<ISO year-week>/<review|batch>/`. Use a stable kebab-case filename from the affected boundary and broken rule. Reuse the note for the same cause, preserving distinct examples and existing reviewer notes. Include SHA, scenario, rule, paths, impact, proposed verification and reason for deferral. If saving fails, surface the unsaved entries in chat and stop before cooking with `idle: defer failed`. Print saved paths above the closing line. Never launch a follow-up automatically.
 
 For a caller-requested weekly sweep, recheck notes against current code and open PRs. Group still-valid Batch items by owner and area for a maintenance PR. Bring Review items to a human with the decision needed. For deeper cross-module investigation use `/patrol inspect` with the relevant areas or seams. No scheduled job, approval or PR is implied by a note.
+
+## Control coverage
+
+Prioritize defensive assurance within the assigned area and Lead budget. Start with documented security requirements and their existing regression tests. For a seam, compare the same documented guarantee on both sides. Prefer evidence of recently changed or removed coverage for access decisions, tenant isolation, sensitive-data redaction or dependency policy. Cite the requirement and existing test evidence, identify the missing assertion and recommend the expected safe outcome. Missing coverage alone does not establish a vulnerability. If there is no relevant evidence, return idle. No probing, exploit development, secret collection or live requests.
 
 ## Guard job
 
@@ -143,7 +157,7 @@ The final message is one to three Reports in **Report shape**, separated by a st
 
 ## HQ job
 
-Group Reports by broken rule and owning boundary, including across Guards. Rank by severity, realistic exposure and evidence. Prefer a one-line fix with meaningful impact over a larger low-impact change. Verify the strongest on `$WT` against callers, cited rules, tests, existing protections and covered work. Try backups when a candidate fails or needs deferral. Read and search only. Write nothing.
+For Night patrol, place every credible security or control-coverage finding in **Review**, including when a separate ordinary fix is confirmed. Never include sensitive details in the ordinary Report. Group Reports by broken rule and owning boundary, including across Guards. Rank by severity, realistic exposure and evidence. Prefer a one-line fix with meaningful impact over a larger low-impact change. Verify the strongest on `$WT` against callers, cited rules, tests, existing protections and covered work. Try backups when a candidate fails or needs deferral. Read and search only. Write nothing.
 
 - Trace the scenario through the final observable outcome. Check sibling entry points, shared validation and both sides of a Joint contract within scope. For example, after refreshing deleted roles, verify the selected ID, preview and submit action. A request filter may cover searches but leave uploaded files and upstream records untouched.
 - Choose the smallest complete fix at the owning boundary. Group proven instances of one cause, keeping unrelated issues separate. Record evidence, alternatives rejected, remaining gaps and the regression check in **HQ notes**. For Joint work name the minimum **Repos** in merge order.
@@ -154,7 +168,7 @@ Return one verified Report in **Report shape** followed by `HQ: CONFIRMED`. If o
 
 ## Report bar
 
-A Report clears the bar only when every item holds:
+Treat security evidence as private. Give only the control, requirement, test coverage and safe expected outcome. Omit secrets, abuse instructions and sensitive examples. A Report clears the bar only when every item holds:
 
 - **Scenario**: specific. Who, which boundary, what action, what goes wrong.
 - **Rule**: a rule from durable docs on this SHA (ADR, `CONTEXT.md`, docs), with a pointer, or an obvious code contract.

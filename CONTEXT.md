@@ -61,7 +61,7 @@ The attended Patrol mode, run by a human and the default. Also weighs architectu
 _Avoid_: dedicated patrol, manual mode, deep patrol
 
 **Guard**:
-One of the agents in a Patrol (five by default, in parallel) that roams the code from its own random start file, follows Leads, and returns up to three Reports on distinct causes, ranked by impact.
+One of the agents in a Patrol (three by default, in parallel) that roams the code from its own random start file, follows Leads, and returns up to three Reports on distinct causes, ranked by impact.
 _Avoid_: hunter, scout, scanner
 
 **Lead**:

@@ -36,7 +36,7 @@ light or full by risk, and `/cook and serve` carries on to merged. It expects
 CLI harness skills. It ends on `/visualize-pr`, then `/babysit-pr` looks after the
 PR. `GATE=assume` never pauses at the Human gate, recording each call as an Assumed
 decision for the PR's reviewer.
-`/patrol` runs one defect patrol in T3 Code on a detached worktree: five Guards
+`/patrol` runs one defect patrol in T3 Code on a detached worktree: three Guards
 (by default) compare Leads in parallel. HQ groups related defects and checks the final outcome. A Night patrol
 (`/patrol night`) saves risky changes for review, batches minor items and cooks at most one bounded fix (draft by default, optional `CAP=n` across repos). An Inspection
 (the default) reports in chat. A Joint patrol (`REPO=` twice or more) roams several
