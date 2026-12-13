@@ -46,8 +46,13 @@ def check_files(tree):
                     os.path.normpath(os.path.join(os.path.dirname(path), target)).split(b"/")[0]
                     not in (b"..", b".git"), "external link needs local execution")
         name = path.split(b"/")[-1].lower()
+        if name.endswith(b".pem"):
+            blob = git("cat-file", "blob", mode.split()[-1].decode())
+            require(b"-----BEGIN CERTIFICATE-----" in blob and b"PRIVATE KEY" not in blob,
+                    "sensitive filename, keep local")
+            continue
         require(not (name in (b".env", b".netrc", b".npmrc", b".git-credentials")
-                     or name.endswith((b".pem", b".key", b".p12"))
+                     or name.endswith((b".key", b".p12"))
                      or (name.startswith(b".env.") and name not in
                          (b".env.example", b".env.sample", b".env.template"))),
                 "sensitive filename, keep local")

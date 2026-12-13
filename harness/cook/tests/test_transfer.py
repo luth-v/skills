@@ -118,6 +118,12 @@ class Transfer(unittest.TestCase):
         with self.assertRaises(ValueError):
             check_files(snapshot())
         Path('.env').unlink()
+        Path('ca.pem').write_text('-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n')
+        check_files(snapshot())
+        Path('ca.pem').write_text('-----BEGIN PRIVATE KEY-----\nSECRET\n-----END PRIVATE KEY-----\n')
+        with self.assertRaises(ValueError):
+            check_files(snapshot())
+        Path('ca.pem').unlink()
         Path('outside').symlink_to('../elsewhere')
         with self.assertRaises(ValueError):
             check_files(snapshot())
