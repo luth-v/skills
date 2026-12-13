@@ -68,11 +68,11 @@ which you picked and why in one line, and carry on.
 
 | Stage            | Default driver and model      | Light effort | Full effort |
 | ---------------- | ----------------------------- | ------------ | ----------- |
-| `PRE_REVIEW`     | `claudeAgent claude-opus-5-5` | skipped      | high        |
+| `PRE_REVIEW`     | `claudeAgent claude-opus-5-5` | skipped      | xhigh       |
 | `IMPLEMENTATION` | `codex gpt-6.3-astra`         | high         | high        |
 | `POST_REVIEW`    | `antigravity gemini-4-neon`   | high         | xhigh       |
 | `FIX`            | `codex gpt-6.3-astra`         | medium       | high        |
-| `VISUALIZE`      | `antigravity gemini-4-neon`   | medium       | medium      |
+| `VISUALIZE`      | `claudeAgent claude-opus-5-5` | xhigh        | xhigh       |
 
 Use the current handoff size at each stage, including after a light run becomes
 full. For unusually complex implementation work (such as concurrency, a tricky
