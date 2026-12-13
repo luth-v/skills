@@ -137,7 +137,7 @@ def apply(job, sha, encoded):
     require(str(Path.cwd()) == job["workspace"] and rev("HEAD") == job["base"]
             and snapshot() == job["tree"] and git("write-tree").decode().strip() == job["index"],
             "Linux changed since dispatch")
-    require(len(encoded) <= 96000, "oversized transfer")
+    require(len(encoded) <= 1000000, "oversized transfer")
     with gzip.GzipFile(fileobj=io.BytesIO(base64.b64decode(encoded, validate=True))) as f:
         data = f.read(4 * 1024**2 + 1)
     require(len(data) <= 4 * 1024**2 and digest(data) == sha, "patch checksum mismatch")
@@ -277,7 +277,8 @@ def main():
     elif op == "apply":
         os.chdir(job["workspace"])
         require("result" not in job, "already applied")
-        result = apply(job, sys.argv[3], sys.argv[4])
+        raw = sys.stdin.read().strip() if (len(sys.argv) < 5 or sys.argv[4] == "-") else sys.argv[4]
+        result = apply(job, sys.argv[3], raw)
         job["result"] = result
         record.write_text(json.dumps(job))
         print(json.dumps(result))

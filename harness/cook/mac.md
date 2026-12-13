@@ -154,7 +154,7 @@ The worker needs Python 3, Git, shasum and
 the trusted Mekari mac-ab helper on PATH. Only use matching paired machines.
 The worker sees the exact input in the index and worktree, including new files
 from the build for FIX. Its HEAD stays on the Mac's local base.
-The patch cap is 96,000 base64 characters and 4 MiB uncompressed.
+The patch cap is 1,000,000 base64 characters and 4 MiB uncompressed (`transfer.py apply <id> <sha> -` reads base64 from stdin for large patches).
 Keep larger jobs local. A failed collection retains the work for recovery.
 
 Linux keeps private job records in `~/.local/state/cook/mac/<id>.json`.

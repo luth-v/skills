@@ -135,7 +135,7 @@ def patch(job):
 def finish(job):
     data = patch(job)
     encoded = base64.b64encode(gzip.compress(data)).decode()
-    require(len(data) <= 4 * 1024**2 and len(encoded) <= 96000,
+    require(len(data) <= 4 * 1024**2 and len(encoded) <= 1000000,
             "large patch: retain worker for manual recovery")
     # T3 stores command output separately from model-written text.
     print("COOK_PATCH", job["id"], digest(data), encoded)

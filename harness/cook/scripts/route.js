@@ -121,7 +121,7 @@
         if (item.type !== 'command_execution' || item.runId !== runId ||
             !item.text?.includes('COOK_PATCH '+id+' ')) continue
         let text = item.text, offset = item.nextTextOffset
-        while (offset != null && text.length < 130000) {
+        while (offset != null && text.length < 1100000) {
           const more = (await api('t3_thread_read',{...thread,view:'activity',itemId:item.itemId,
             textOffset:offset,maxCharsPerItem:20000})).items[0]
           if (more.nextTextOffset === offset) throw Error('missing output')
