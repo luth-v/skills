@@ -122,6 +122,28 @@ class Transfer(unittest.TestCase):
         with self.assertRaises(ValueError):
             check_files(snapshot())
 
+    def test_locked_prototype_bundled(self):
+        plan_file = self.home / 'handoff.md'
+        proto_dir = self.home / 'handoff'
+        proto_dir.mkdir()
+        (proto_dir / 'mock.html').write_text('<h1>Locked</h1>')
+        (proto_dir / 'screen.png').write_bytes(b'\x89PNG\r\n\x1a\n')
+        (proto_dir / '.hidden').write_text('skip')
+        plan = f'WORKSPACE: {self.linux}\n\n## Locked prototype\n- {proto_dir}/mock.html\n- {proto_dir}/screen.png\n'
+        plan_file.write_text(plan)
+        transfer.prepare(self.job, plan, 'implementation', plan_path=plan_file)
+        self.assertEqual(self.job['prototypeDir'], str(proto_dir.resolve()))
+        transfer.package(self.job, plan, self.app)
+        os.chdir(self.mac)
+        self.worker('start')
+        state = self.app.resolve().parent
+        self.assertEqual((state / 'prototype/mock.html').read_text(), '<h1>Locked</h1>')
+        self.assertTrue((state / 'prototype/screen.png').is_file())
+        self.assertFalse((state / 'prototype/.hidden').exists())
+        mac_plan = (state / 'plan.md').read_text()
+        self.assertIn(str((state / 'prototype').resolve()) + '/mock.html', mac_plan)
+        self.assertNotIn(str(proto_dir.resolve()), mac_plan)
+
 
 if __name__ == '__main__':
     unittest.main()

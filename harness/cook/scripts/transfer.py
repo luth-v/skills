@@ -18,6 +18,11 @@ from worker import git, rev, root, snapshot, check_files, digest, require
 
 STATE = Path.home() / ".local/state/cook/mac"
 CONFIG = Path.home() / ".config/cook/mac.json"
+PROTOTYPE_EXTS = {
+    ".html", ".htm", ".css", ".js", ".mjs", ".json", ".md", ".txt",
+    ".svg", ".png", ".jpg", ".jpeg", ".webp",
+}
+PROTOTYPE_MAX_BYTES = 16 * 1024 * 1024
 
 
 def close(job):
@@ -58,6 +63,22 @@ def package(job, plan, archive):
         z.writestr("tree.pack", pack)
         z.writestr("plan.md", plan)
         z.writestr("job.json", json.dumps(job))
+        proto_dir = job.get("prototypeDir")
+        if proto_dir:
+            base = Path(proto_dir)
+            total = 0
+            for item in sorted(base.rglob("*")):
+                if item.is_symlink() or not item.is_file():
+                    continue
+                if item.suffix.lower() not in PROTOTYPE_EXTS:
+                    continue
+                rel = item.relative_to(base)
+                if any(part.startswith(".") for part in rel.parts):
+                    continue
+                size = item.stat().st_size
+                total += size
+                require(total <= PROTOTYPE_MAX_BYTES, "oversized locked prototype bundle")
+                z.write(item, "prototype/" + rel.as_posix())
 
 
 def identify(config):
@@ -89,7 +110,7 @@ def source_ref(base):
     return base
 
 
-def prepare(job, plan, stage):
+def prepare(job, plan, stage, plan_path=None):
     config = json.loads(CONFIG.read_text())
     job.update(identify(config))
     job["sourceRef"] = source_ref(job["base"])
@@ -98,9 +119,13 @@ def prepare(job, plan, stage):
     require(stage in ("implementation", "fix"), "local stage")
     require(stage == "fix" or not git("status", "--porcelain"), "dirty input")
     require("WORKSPACE: " + job["workspace"] in plan and not re.search(
-        r"(?im)^#+\s*(private evidence|locked prototype)|^BASE_DIRTY: yes|"
+        r"(?im)^#+\s*private evidence|^BASE_DIRTY: yes|"
         r"-----BEGIN .*PRIVATE KEY|(?:password|api[_-]?key|token)\s*[:=]\s*\S", plan),
         "handoff must stay local")
+    if plan_path and re.search(r"(?im)^#+\s*locked prototype\b", plan):
+        proto_dir = Path(plan_path).with_suffix("")
+        if proto_dir.is_dir() and not proto_dir.is_symlink():
+            job["prototypeDir"] = str(proto_dir.resolve())
     job.update(tree=snapshot(), session="chrome-cook-" + job["id"],
                branch="cook-" + job["id"], index=git("write-tree").decode().strip())
     return job
@@ -179,7 +204,7 @@ def clean_spec(job):
             + shlex.quote(job["macRoot"])
             + " run git worktree remove on your exact worktree (no force), delete only your merged branch with git branch -d "
             + job["branch"]
-            + ", remove only this job’s worker.pyz, plan.md and state.json, and verify removal. No other edits or agents."
+            + ", remove only this job’s worker.pyz, plan.md, state.json, and prototype/ (if present), and verify removal. No other edits or agents."
         ),
     }
 
@@ -199,7 +224,7 @@ def main():
         _, _, _, workspace, plan, base, stage, expected = sys.argv
         os.chdir(workspace)
         content = Path(plan).read_text()
-        job = prepare(dict(id=key, workspace=workspace, base=base), content, stage)
+        job = prepare(dict(id=key, workspace=workspace, base=base), content, stage, plan_path=plan)
         require(json.loads(expected) == {k: job[k] for k in ("scope", "repo", "environmentId")},
                 "source changed")
         with lock.open("x") as f:

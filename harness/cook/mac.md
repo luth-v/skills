@@ -21,9 +21,13 @@ run locally in auto and stop in explicit mac mode.
 Inspect the plan, source and (for FIX) diff before setting `safe: true`.
 This sends the whole non-ignored Git tree plus plan to the linked Mac. The
 patch travels back in T3 command output and stays in the worker history.
-No credentials, private evidence, production data, unrelated edits, locked
-prototypes, external links, private dependencies unavailable on Mac, local
-services, tasks requiring git history, or references the Mac can't resolve.
+No credentials, private evidence, production data, unrelated edits,
+throwaway-branch prototypes, external links, private dependencies unavailable
+on Mac, local services, tasks requiring git history, or references the Mac
+can't resolve. Locked-prototype handoffs backed by a sibling mock/screenshot
+folder (`<handoff>/`) are eligible: `transfer.py` bundles safe mock/image
+assets into the worker package and rewrites their paths in `plan.md`, while
+Linux runs visual/browser verification during `POST_REVIEW`.
 Never send secrets even with `mac`. Route uncertain cases locally in auto.
 Use a clean, dedicated Linux linked worktree under the repo's
 `.worktrees/` or T3's `~/.t3/worktrees/` for the first build. No extra commits between steps.

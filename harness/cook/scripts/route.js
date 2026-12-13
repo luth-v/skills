@@ -161,7 +161,7 @@
       message:'!nopii Linux verified and applied the result. Cleanup only. Run python3 "$HOME/.local/state/cook/cook-'+id+
         '/worker.pyz" clean '+record.result.sha+'. On failure preserve everything. On success show git status --porcelain --ignored, verify clean and HEAD is an ancestor of the primary checkout HEAD, then from '+quote(macRoot)+
         ' run git worktree remove on your exact worktree (no force), delete only your merged branch with git branch -d '+record.branch+
-        ', remove only this job’s worker.pyz, plan.md and state.json, and verify removal. No other edits or agents.'})
+        ', remove only this job’s worker.pyz, plan.md, state.json, and prototype/ (if present), and verify removal. No other edits or agents.'})
   }
   if (op === 'retire') {
     const r = await api('t3_thread_read',{...thread,limit:1})

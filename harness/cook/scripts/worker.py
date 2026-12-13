@@ -81,6 +81,16 @@ def start():
         job["head"] = rev("HEAD")
         (state / "state.json").write_text(json.dumps(job))
         plan = z.read("plan.md").decode().replace(job["workspace"], str(Path.cwd()))
+        proto_members = [n for n in z.namelist() if n.startswith("prototype/") and not n.endswith("/")]
+        if proto_members:
+            proto_root = (state / "prototype").resolve()
+            for name in proto_members:
+                dest = (state / name).resolve()
+                require(proto_root in dest.parents, "unsafe prototype path")
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_bytes(z.read(name))
+            if job.get("prototypeDir"):
+                plan = plan.replace(job["prototypeDir"], str(proto_root))
         (state / "plan.md").write_text(plan)
         print("READY", tree, state / "plan.md")
 
