@@ -30,7 +30,9 @@ Use a clean, dedicated Linux linked worktree under the repo's
 
 ## Run a stage
 
-Run the trusted local helper from Codex functions.exec. Pass actual values
+### Codex parents (`functions.exec`)
+
+Run the trusted local helper from Codex `functions.exec`. Pass actual values
 from the run. Call the helper again for each operation. The helper opens a
 temporary local T3 status page via mac-ab and uses only bridge file staging,
 never attaches to a site. Read the mac-chrome skill before using that bridge.
@@ -48,16 +50,51 @@ const result = await route(tools, {
 text(result)
 ```
 
+### Non-Codex parents (Antigravity, Claude, etc.)
+
+Without `functions.exec`, drive the exact same protocol using T3 MCP tools
+(`tool_search` + `tool_call` when deferred) and `python3 -B
+~/.agents/skills/cook/scripts/transfer.py`:
+
+1. **Gate & probe.** Run `transfer.py inspect "$WORKSPACE"` for
+   `environmentId`, `scope`, and `repo`. Check `t3_environment_links`
+   (reachable, not read-only), `t3_environment_read({environmentId})` (healthy
+   Mac), `t3_thread_list({environmentId, allProjects:true, includeSubagents:true,
+   statuses:['preparing','queued','starting','running','waiting']})` (0 active
+   threads), and `orchestrator_capabilities({environmentId, search:model})`
+   (`codex` + `gpt-6.3-astra`). If any check fails: run locally in `auto`, or
+   stop in `mac`.
+2. **Prepare & bind.** Generate a 16-hex `id`, run `transfer.py prepare <id>
+   "$WORKSPACE" "$HANDOFF" "$BASE" <stage> '<inspect_json>'`. If `job.project`
+   is null, call `t3_project_create({environmentId, title:'cook-'+scope+'-'+repoName})`,
+   verify via `t3_project_read`, and run `transfer.py bind <id> <projectId> <macRoot>`.
+   On any pre-launch error, run `transfer.py close <id>` and `transfer.py release <id>`.
+3. **Launch & wait.** Run `transfer.py launch-spec <id> <stage> codex
+   gpt-6.3-astra <effort>` and pass the returned JSON directly to
+   `t3_thread_launch`. Persist `id`, `threadId`, `environmentId`, `runId`, and
+   `link` in the handoff. Follow with `t3_thread_wait`, then `t3_thread_read`
+   and `transfer.py close <id>`.
+4. **Collect & clean.** Extract `COOK_PATCH <id> <sha> <b64>` from the worker's
+   `command_execution` activity (`t3_thread_read(..., view:'activity')`), verify
+   the SHA matches the worker's final message, and run `transfer.py apply <id>
+   <sha> <b64>`. Once verified on Linux, run `transfer.py clean-spec <id>` and
+   send its `{clientRequestId, message}` with `t3_thread_send`. Wait for that
+   run, confirm clean removal, then archive with `t3_thread_organize` and run
+   `transfer.py release <id>`.
+
+### Placement and lifecycle rules
+
 - Use lowercase `implementation` or `fix`, absolute workspace and handoff
   paths, the full BASE SHA, `provider: 'codex'`, and `model: 'gpt-6.3-astra'`.
   For FIX follow the implementation's placement. If it ran locally stay
   local. If it ran remotely use mac again, falling back to local only for an
   auto run with a confirmed pre-launch block. A resumed FIX without recorded
   placement defaults to local unless explicitly requested.
-- Auto samples Linux three times, three seconds apart. All samples must
-  show CPU at least 75% or memory pressure. A forced Mac run skips only
-  this trigger. Require an idle linked Mac with CPU below 60%, at least
-  5 GB available memory and 10 GB free disk, and no reported pressure.
+- **Mac-first in `auto` mode:** route eligible stages to the linked Mac
+  whenever it is reachable, idle (0 active T3 threads), and healthy (CPU below
+  60%, at least 5 GB available memory, 10 GB free disk, and all pressures
+  `none`) — do not wait for Linux CPU overload. Overflow to Linux when the Mac
+  is busy or unavailable; `mac` mode stops instead of overflowing.
   Reserve one worker at a time.
 - `local`: record the reason and run the regular local stage. `stop`: explain
   the unmet condition. `reconcile`: a launch may have succeeded. Reuse the

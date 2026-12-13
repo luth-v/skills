@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 import runpy
+import shlex
 import shutil
 import subprocess
 import sys
@@ -120,6 +121,69 @@ def apply(job, sha, encoded):
     return {"sha": sha, "bytes": len(data), "tree": snapshot()}
 
 
+def launch_spec(job, stage, provider="codex", model="gpt-6.3-astra", effort="high"):
+    require(stage in ("implementation", "fix"), "local stage")
+    require(job.get("projectId") and job.get("environmentId"), "unbound project")
+    home = "$HOME/.local/state/cook/" + job["branch"]
+    message = "\n".join([
+        "!nopii Cook " + stage + " on the Mac. No nested agents or T3 orchestration tools.",
+        "No nested agents and no T3 orchestration tools (delegate_task, task_*, t3_thread_*, create_threads, schedule_task).",
+        "Load requested skills with the skill tool or read ~/.agents/skills/<skill>/SKILL.md. Stop if unavailable.",
+        "Use only this T3 worktree on branch " + job["branch"] + ". Before any edits run these commands together:",
+        'set -eu; umask 077; d="' + home + '"; mkdir -p "$HOME/.local/state/cook"; mkdir "$d"',
+        'cp "$HOME/' + job["path"] + '" "$d/worker.pyz"',
+        'echo "' + job["sha"] + '  $d/worker.pyz" | shasum -a 256 -c -',
+        'python3 "$d/worker.pyz" start',
+        "On any setup failure stop. Read the resulting " + home + "/plan.md and repository instructions.",
+        "Read ~/work/mkr/AGENTS.md for Mekari instructions." if job["scope"] == "mkr" else
+        "Use the workspace rules in the handoff and the repository instructions.",
+        "Linux input " + job["sourceRef"] + " at " + job["base"] + ". Mac HEAD is only an isolation base.",
+        "Your checkout is the handoff WORKSPACE. The index is the synced input tree " + job["tree"] +
+        ". Do not restore, reset, checkout, commit, push, or edit outside this worktree.",
+        "Fix must-fix findings only. Report Fixed by file and Leftovers." if stage == "fix" else
+        "Implement the handoff scope only. Report any open questions.",
+        'Source "$HOME/.local/share/mkr-worker/activate.sh" before checks. Run applicable tests. Clean your generated artifacts only.',
+        "Check all changed and untracked files for secrets or unrelated data before export. Stop if any. No publishing.",
+        'Run python3 "' + home + '/worker.pyz" finish in one terminal call with max_output_tokens 120000.',
+        "Do not retype the patch. Report test results, changed files, questions and the printed SHA256. Leave work intact for pickup.",
+    ])
+    return {
+        "environmentId": job["environmentId"],
+        "projectId": job["projectId"],
+        "clientRequestId": job["branch"],
+        "title": "Cook · " + job["branch"],
+        "generateTitle": False,
+        "message": message,
+        "modelSelection": {
+            "instanceId": provider,
+            "model": model,
+            "options": {"reasoningEffort": effort or "high"},
+        },
+        "workspaceStrategy": {
+            "type": "worktree",
+            "branch": job["branch"],
+            "baseRef": "HEAD",
+            "startFromOrigin": False,
+        },
+    }
+
+
+def clean_spec(job):
+    require(job.get("result") and job.get("macRoot"), "not the collected worktree")
+    return {
+        "clientRequestId": "clean-" + job["id"],
+        "message": (
+            '!nopii Linux verified and applied the result. Cleanup only. Run python3 "$HOME/.local/state/cook/cook-'
+            + job["id"] + '/worker.pyz" clean ' + job["result"]["sha"]
+            + ". On failure preserve everything. On success show git status --porcelain --ignored, verify clean and HEAD is an ancestor of the primary checkout HEAD, then from "
+            + shlex.quote(job["macRoot"])
+            + " run git worktree remove on your exact worktree (no force), delete only your merged branch with git branch -d "
+            + job["branch"]
+            + ", remove only this job’s worker.pyz, plan.md and state.json, and verify removal. No other edits or agents."
+        ),
+    }
+
+
 def main():
     os.umask(0o077)
     op, key = sys.argv[1:3]
@@ -171,6 +235,14 @@ def main():
         temp.replace(mapping)
         job.update(target)
         record.write_text(json.dumps(job))
+    elif op == "launch-spec":
+        stage = sys.argv[3]
+        provider = sys.argv[4] if len(sys.argv) > 4 else "codex"
+        model = sys.argv[5] if len(sys.argv) > 5 else "gpt-6.3-astra"
+        effort = sys.argv[6] if len(sys.argv) > 6 else "high"
+        print(json.dumps(launch_spec(job, stage, provider, model, effort)))
+    elif op == "clean-spec":
+        print(json.dumps(clean_spec(job)))
     elif op == "apply":
         os.chdir(job["workspace"])
         require("result" not in job, "already applied")

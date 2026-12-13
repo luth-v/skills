@@ -22,16 +22,13 @@
     }
     return r.structuredContent
   }
-  const choose = (local, mac, force) => {
+  const choose = (mac) => {
     if (!mac || !(mac.memoryAvailableGb >= 5) || !(mac.diskFreeGb >= 10) ||
         mac.cpuUsedPercent == null || mac.cpuUsedPercent >= 60 ||
         !['cpu','io','disk','memory'].every(k => mac.pressure?.[k] === 'none')) return 'mac busy'
-    if (force) return 'mac'
-    return local.length === 3 && local.every(x => x &&
-      (x.cpuUsedPercent >= 75 || ['elevated','severe'].includes(x.pressure?.memory)))
-      ? 'mac' : 'linux has capacity'
+    return 'mac'
   }
-  if (request.op === 'simulate') return choose(request.local, request.mac, request.force)
+  if (request.op === 'simulate') return choose(request.mac)
   const fallback = reason => ({route:request.mode === 'mac' ? 'stop' : 'local', reason})
   if (request.mode === 'local') return fallback('forced local')
   const {op, id, threadId, runId} = request
@@ -48,15 +45,8 @@
       const links = (await api('t3_environment_links', {})).links
       if (!links.some(x => x.environmentId === environmentId && x.status === 'reachable' &&
                            x.access !== 'read-only')) return fallback('Mac unavailable')
-      const local = []
-      if (request.mode !== 'mac') {
-        for (let i=0; i<3; i++) {
-          if (i) await new Promise(resolve => setTimeout(resolve, 3000))
-          local.push((await api('t3_environment_read', {})).machine)
-        }
-      }
       const mac = (await api('t3_environment_read', {environmentId})).machine
-      const decision = choose(local, mac, request.mode === 'mac')
+      const decision = choose(mac)
       if (decision !== 'mac') return fallback(decision)
       const running = await api('t3_thread_list', {environmentId,allProjects:true,
         includeSubagents:true,statuses:['preparing','queued','starting','running','waiting']})

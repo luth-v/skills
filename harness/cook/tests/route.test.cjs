@@ -4,19 +4,15 @@ const test = require('node:test')
 const route = eval(fs.readFileSync(__dirname + '/../scripts/route.js','utf8'))
 const mac = {cpuUsedPercent:3, memoryAvailableGb:6,diskFreeGb:100,
   pressure:{cpu:'none',memory:'none',io:'none',disk:'none'}}
-const sample = (load, overrides={},force=false) => route({}, {op:'simulate',
-  local:load.map(cpuUsedPercent=>({cpuUsedPercent})),mac:{...mac,...overrides},force})
-test('requires sustained pressure, not a spike', async()=>{
-  assert.equal(await sample([75,90,95]),'mac')
-  assert.equal(await sample([88,63,95]),'linux has capacity')
-  assert.equal(await sample([80]),'linux has capacity')
-  assert.equal(await sample([0],{},true),'mac')
-  assert.equal(await route({}, {op:'simulate',local:Array(3).fill({pressure:{memory:'elevated'}}),mac}),'mac')
+const sample = (overrides={}) => route({}, {op:'simulate', mac:{...mac,...overrides}})
+test('routes Mac-first whenever Mac is healthy, regardless of Linux load', async()=>{
+  assert.equal(await sample(), 'mac')
+  assert.equal(await route({}, {op:'simulate', local:[{cpuUsedPercent:0}], mac}), 'mac')
 })
-test('even forced jobs respect worker capacity',async()=>{
+test('respects Mac capacity thresholds',async()=>{
   for(const bad of [{memoryAvailableGb:4.9},{diskFreeGb:9},{cpuUsedPercent:60},
     {pressure:{...mac.pressure,io:'severe'}},{memoryAvailableGb:undefined}])
-    assert.equal(await sample([90,90,90],bad,true),'mac busy')
+    assert.equal(await sample(bad),'mac busy')
 })
 test('force local does not probe the other machine',async()=>{
   assert.equal((await route({}, {op:'start',mode:'local'})).route,'local')
