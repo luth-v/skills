@@ -52,21 +52,16 @@ test('invalid request releases the slot, ambiguous launch preserves it',async()=
       },
       mcp__t3_code__t3_environment_links:wrapped({links:[{environmentId:'mac',status:'reachable',access:'full-access'}]}),
       mcp__t3_code__t3_environment_read:wrapped({machine:mac}),
-      mcp__t3_code__t3_project_create:async args=>{
-        calls.push('create')
-        assert.deepEqual(args,{title:'cook-amy-repo',environmentId:'mac'})
-        return {structuredContent:{id:'p',workspaceRoot:'/mac/repo'}}
-      },
-      mcp__t3_code__t3_project_read:wrapped({workspaceRoot:'/mac/repo'}),
       mcp__t3_code__t3_thread_list:wrapped({threads:[]}),
       mcp__t3_code__orchestrator_capabilities:wrapped({providers:[{providerInstanceId:'codex',models:[{id:request.model}]}]}),
       mcp__t3_code__t3_thread_launch:async()=>({content:[{text:JSON.stringify({code})}]})
     }
     const result=await route(mock,{...request,mode:'mac'})
-    assert.equal(calls.includes('create'),code==='invalid_request')
-    assert.ok(calls.some(c=>c.includes("'bind'")))
     if(result.launch) {
-      assert.equal(result.launch.workspaceStrategy.baseRef,'HEAD')
+      assert.equal(result.launch.scratch,true)
+      assert.equal(result.launch.notifyOnCompletion,true)
+      assert.equal(result.launch.projectId,undefined)
+      assert.equal(result.launch.workspaceStrategy,undefined)
       assert.ok(result.launch.message.startsWith('!nopii'))
       assert.ok(!result.launch.message.includes('work/mkr/AGENTS'))
     }

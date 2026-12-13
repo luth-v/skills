@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -58,9 +59,16 @@ def check_files(tree):
                 "sensitive filename, keep local")
 
 
-def root():
-    require(Path(git("rev-parse", "--show-toplevel").decode().strip()) == Path.cwd()
-            and Path(".git").is_file(), "expected isolated linked worktree")
+def root(allow_scratch=False):
+    top = Path(git("rev-parse", "--show-toplevel").decode().strip()).resolve()
+    require(top == Path.cwd().resolve()
+            and (Path(".git").is_file() or (allow_scratch and Path(".git").is_dir())),
+            "expected isolated worker checkout")
+
+
+def has_head():
+    return subprocess.run(["git", "rev-parse", "--verify", "HEAD"],
+                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
 
 
 def digest(data):
@@ -68,24 +76,32 @@ def digest(data):
 
 
 def start():
-    root()
     with zipfile.ZipFile(sys.argv[0]) as z:
         job = json.loads(z.read("job.json"))
-        require(git("branch", "--show-current").decode().strip() == job["branch"],
-                "wrong worker branch")
-        require(not git("status", "--porcelain", "--ignored"), "nonempty worker")
+        if job.get("scratch"):
+            require(not any(Path.cwd().iterdir()), "nonempty scratch directory")
+            git("init", "-qb", job["branch"])
+        else:
+            root()
+            require(git("branch", "--show-current").decode().strip() == job["branch"],
+                    "wrong worker branch")
+            require(not git("status", "--porcelain", "--ignored"), "nonempty worker")
         git("index-pack", "--stdin", data=z.read("tree.pack"))
         tree = job["tree"]
         check_files(tree)
-        # Only the index and files of this disposable worktree change. Its
-        # branch stays at the original Mac commit for safe retirement.
-        git("read-tree", "-m", "-u", "HEAD", tree)
+        if job.get("scratch"):
+            git("read-tree", "--reset", "-u", tree)
+        else:
+            # Only the index and files of this disposable worktree change. Its
+            # branch stays at the original Mac commit for safe retirement.
+            git("read-tree", "-m", "-u", "HEAD", tree)
         require(snapshot() == tree, "input tree mismatch")
         state = Path(sys.argv[0]).resolve().parent
-        job["root"] = str(Path.cwd())
-        job["head"] = rev("HEAD")
+        job["root"] = str(Path.cwd().resolve())
+        if not job.get("scratch"):
+            job["head"] = rev("HEAD")
         (state / "state.json").write_text(json.dumps(job))
-        plan = z.read("plan.md").decode().replace(job["workspace"], str(Path.cwd()))
+        plan = z.read("plan.md").decode().replace(job["workspace"], str(Path.cwd().resolve()))
         proto_members = [n for n in z.namelist() if n.startswith("prototype/") and not n.endswith("/")]
         if proto_members:
             proto_root = (state / "prototype").resolve()
@@ -101,10 +117,15 @@ def start():
 
 
 def patch(job):
-    root()
-    require(str(Path.cwd()) == job["root"] and rev("HEAD") == job["head"]
+    is_scratch = bool(job.get("scratch"))
+    root(allow_scratch=is_scratch)
+    require(str(Path.cwd().resolve()) == job["root"]
             and git("branch", "--show-current").decode().strip() == job["branch"],
             "worker checkout changed")
+    if is_scratch:
+        require(not has_head(), "worker committed in scratch checkout")
+    else:
+        require(rev("HEAD") == job["head"], "worker checkout changed")
     tree = snapshot()
     check_files(tree)
     return git("diff", "--no-ext-diff", "--no-textconv", "--binary", "--full-index",
@@ -125,6 +146,17 @@ def clean(job, expected):
     require(not git("diff", "--name-only", "--diff-filter=U"), "conflicts")
     require(not git("ls-files", "--other", "--ignored", "--exclude-standard"),
             "ignored files present, inspect before cleanup")
+    if job.get("scratch"):
+        cwd = Path.cwd().resolve()
+        require(str(cwd) == job["root"], "worker checkout changed")
+        for entry in list(cwd.iterdir()):
+            if entry.is_dir() and not entry.is_symlink():
+                shutil.rmtree(entry)
+            else:
+                entry.unlink()
+        require(not any(cwd.iterdir()), "worker not clean")
+        print("CLEAN", job["branch"])
+        return
     git("add", "-A", "--", ".")
     require(digest(patch(job)) == expected, "worker changed during cleanup")
     git("restore", "--staged", "--worktree", "--source=HEAD", "--", ".")

@@ -127,7 +127,8 @@ def prepare(job, plan, stage, plan_path=None):
         if proto_dir.is_dir() and not proto_dir.is_symlink():
             job["prototypeDir"] = str(proto_dir.resolve())
     job.update(tree=snapshot(), session="chrome-cook-" + job["id"],
-               branch="cook-" + job["id"], index=git("write-tree").decode().strip())
+               branch="cook-" + job["id"], index=git("write-tree").decode().strip(),
+               scratch=True)
     return job
 
 
@@ -148,13 +149,13 @@ def apply(job, sha, encoded):
 
 def launch_spec(job, stage, provider="codex", model="gpt-6.3-astra", effort="high"):
     require(stage in ("implementation", "fix"), "local stage")
-    require(job.get("projectId") and job.get("environmentId"), "unbound project")
+    require(job.get("environmentId"), "missing environment")
     home = "$HOME/.local/state/cook/" + job["branch"]
     message = "\n".join([
         "!nopii Cook " + stage + " on the Mac. No nested agents or T3 orchestration tools.",
         "No nested agents and no T3 orchestration tools (delegate_task, task_*, t3_thread_*, create_threads, schedule_task).",
         "Load requested skills with the skill tool or read ~/.agents/skills/<skill>/SKILL.md. Stop if unavailable.",
-        "Use only this T3 worktree on branch " + job["branch"] + ". Before any edits run these commands together:",
+        "Use only this isolated Scratch directory (initialized as branch " + job["branch"] + "). Before any edits run these commands together:",
         'set -eu; umask 077; d="' + home + '"; mkdir -p "$HOME/.local/state/cook"; mkdir "$d"',
         'cp "$HOME/' + job["path"] + '" "$d/worker.pyz"',
         'echo "' + job["sha"] + '  $d/worker.pyz" | shasum -a 256 -c -',
@@ -162,9 +163,9 @@ def launch_spec(job, stage, provider="codex", model="gpt-6.3-astra", effort="hig
         "On any setup failure stop. Read the resulting " + home + "/plan.md and repository instructions.",
         "Read ~/work/mkr/AGENTS.md for Mekari instructions." if job["scope"] == "mkr" else
         "Use the workspace rules in the handoff and the repository instructions.",
-        "Linux input " + job["sourceRef"] + " at " + job["base"] + ". Mac HEAD is only an isolation base.",
+        "Linux input " + job["sourceRef"] + " at " + job["base"] + ".",
         "Your checkout is the handoff WORKSPACE. The index is the synced input tree " + job["tree"] +
-        ". Do not restore, reset, checkout, commit, push, or edit outside this worktree.",
+        ". Do not restore, reset, checkout, commit, push, or edit outside this scratch folder.",
         "Fix must-fix findings only. Report Fixed by file and Leftovers." if stage == "fix" else
         "Implement the handoff scope only. Report any open questions.",
         'Source "$HOME/.local/share/mkr-worker/activate.sh" before checks. Run applicable tests. Clean your generated artifacts only.',
@@ -174,7 +175,7 @@ def launch_spec(job, stage, provider="codex", model="gpt-6.3-astra", effort="hig
     ])
     return {
         "environmentId": job["environmentId"],
-        "projectId": job["projectId"],
+        "scratch": True,
         "clientRequestId": job["branch"],
         "title": "Cook · " + job["branch"],
         "generateTitle": False,
@@ -185,27 +186,31 @@ def launch_spec(job, stage, provider="codex", model="gpt-6.3-astra", effort="hig
             "model": model,
             "options": {"reasoningEffort": effort or "high"},
         },
-        "workspaceStrategy": {
-            "type": "worktree",
-            "branch": job["branch"],
-            "baseRef": "HEAD",
-            "startFromOrigin": False,
-        },
     }
 
 
 def clean_spec(job):
-    require(job.get("result") and job.get("macRoot"), "not the collected worktree")
+    require(job.get("result"), "not the collected worktree")
+    if job.get("macRoot"):
+        return {
+            "clientRequestId": "clean-" + job["id"],
+            "message": (
+                '!nopii Linux verified and applied the result. Cleanup only. Run python3 "$HOME/.local/state/cook/cook-'
+                + job["id"] + '/worker.pyz" clean ' + job["result"]["sha"]
+                + ". On failure preserve everything. On success show git status --porcelain --ignored, verify clean and HEAD is an ancestor of the primary checkout HEAD, then from "
+                + shlex.quote(job["macRoot"])
+                + " run git worktree remove on your exact worktree (no force), delete only your merged branch with git branch -d "
+                + job["branch"]
+                + ", remove only this job’s worker.pyz, plan.md, state.json, and prototype/ (if present), and verify removal. No other edits or agents."
+            ),
+        }
     return {
         "clientRequestId": "clean-" + job["id"],
         "message": (
             '!nopii Linux verified and applied the result. Cleanup only. Run python3 "$HOME/.local/state/cook/cook-'
             + job["id"] + '/worker.pyz" clean ' + job["result"]["sha"]
-            + ". On failure preserve everything. On success show git status --porcelain --ignored, verify clean and HEAD is an ancestor of the primary checkout HEAD, then from "
-            + shlex.quote(job["macRoot"])
-            + " run git worktree remove on your exact worktree (no force), delete only your merged branch with git branch -d "
-            + job["branch"]
-            + ", remove only this job’s worker.pyz, plan.md, state.json, and prototype/ (if present), and verify removal. No other edits or agents."
+            + '. On failure preserve everything. On success remove only "$HOME/.local/state/cook/cook-'
+            + job["id"] + '" (worker.pyz, plan.md, state.json, and prototype/ if present), verify the scratch directory is empty, and report clean removal. No other edits or agents.'
         ),
     }
 

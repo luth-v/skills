@@ -17,19 +17,19 @@ class Transfer(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.addCleanup(os.chdir, Path.cwd())
         self.home = Path(tmp.name).resolve()
-        self.linux, self.mac = self.home / 'linux-repo/.worktrees/linux', self.home / 'mac'
-        for work in (self.linux, self.mac):
-            repo = self.home / (work.name + '-repo')
-            repo.mkdir()
-            os.chdir(repo)
-            git('init', '-qb', 'main')
-            Path('tracked').write_text(work.name)
-            Path('delete').write_text('old')
-            Path('.gitignore').write_text('ignored\n')
-            git('add', '.')
-            git('-c','user.name=Cook','-c','user.email=cook@example.invalid',
-                '-c','commit.gpgsign=false','commit','-qm','initial')
-            git('worktree','add','-q','-b','cook-test',str(work))
+        self.linux, self.mac = self.home / 'linux-repo/.worktrees/linux', self.home / 'mac-scratch'
+        repo = self.home / 'linux-repo'
+        repo.mkdir()
+        os.chdir(repo)
+        git('init', '-qb', 'main')
+        Path('tracked').write_text('linux')
+        Path('delete').write_text('old')
+        Path('.gitignore').write_text('ignored\n')
+        git('add', '.')
+        git('-c','user.name=Cook','-c','user.email=cook@example.invalid',
+            '-c','commit.gpgsign=false','commit','-qm','initial')
+        git('worktree','add','-q','-b','cook-test',str(self.linux))
+        self.mac.mkdir()
         os.chdir(self.linux)
         self.job = dict(id='test',branch='cook-test',workspace=str(self.linux),base=rev('HEAD'))
         self.plan = 'WORKSPACE: ' + str(self.linux)
@@ -74,19 +74,19 @@ class Transfer(unittest.TestCase):
         self.assertEqual(Path('binary').read_bytes(),b'\0\x01\x02')
         self.assertTrue(os.access('binary',os.X_OK))
         self.assertFalse(Path('delete').exists())
-        bound = dict(self.job, projectId='p', macRoot=str(self.mac), path='u/worker.pyz', sha='a'*64, result={'sha': sha})
+        bound = dict(self.job, path='u/worker.pyz', sha='a'*64, result={'sha': sha})
         spec = transfer.launch_spec(bound, 'fix', 'codex', 'gpt-6.3-astra', 'medium')
         self.assertTrue(spec['message'].startswith('!nopii'))
+        self.assertTrue(spec['scratch'])
         self.assertTrue(spec['notifyOnCompletion'])
-        self.assertEqual(spec['workspaceStrategy']['baseRef'], 'HEAD')
+        self.assertNotIn('projectId', spec)
         self.assertEqual(spec['modelSelection']['options']['reasoningEffort'], 'medium')
         clean = transfer.clean_spec(bound)
         self.assertTrue(clean['message'].startswith('!nopii'))
         self.assertIn(sha, clean['message'])
         os.chdir(self.mac)
         self.worker('clean',sha)
-        self.assertFalse(git('status','--porcelain'))
-        self.assertEqual(Path('tracked').read_text(),'mac')
+        self.assertEqual(list(self.mac.iterdir()), [])
 
     def test_scopes_and_base(self):
         repo = self.home / 'linux-repo'

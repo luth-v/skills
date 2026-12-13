@@ -68,11 +68,9 @@ Without `functions.exec`, drive the exact same protocol using T3 MCP tools
    threads), and `orchestrator_capabilities({environmentId, search:model})`
    (`codex` + `gpt-6.3-astra`). If any check fails: run locally in `auto`, or
    stop in `mac`.
-2. **Prepare & bind.** Generate a 16-hex `id`, run `transfer.py prepare <id>
-   "$WORKSPACE" "$HANDOFF" "$BASE" <stage> '<inspect_json>'`. If `job.project`
-   is null, call `t3_project_create({environmentId, title:'cook-'+scope+'-'+repoName})`,
-   verify via `t3_project_read`, and run `transfer.py bind <id> <projectId> <macRoot>`.
-   On any pre-launch error, run `transfer.py close <id>` and `transfer.py release <id>`.
+2. **Prepare.** Generate a 16-hex `id`, run `transfer.py prepare <id>
+   "$WORKSPACE" "$HANDOFF" "$BASE" <stage> '<inspect_json>'`. On any
+   pre-launch error, run `transfer.py close <id>` and `transfer.py release <id>`.
 3. **Launch & wait.** Run `transfer.py launch-spec <id> <stage> codex
    gpt-6.3-astra <effort>` and pass the returned JSON directly to
    `t3_thread_launch` (it sets `notifyOnCompletion: true` so T3 wakes this
@@ -145,13 +143,12 @@ Keep configuration and project IDs private outside Git.
 }
 ```
 
-On first dispatch T3 creates a dedicated project from its title. Linux
-stores the project ID and Mac root by environment and canonical Linux repo
-in `~/.local/state/cook/mac/projects.json`. Reuse the recorded ID only
-after checking its root. A title alone never identifies a project.
-The Mac project's HEAD provides the isolated worktree. The Linux BASE SHA
-and snapshot determine the code under test. A matching origin branch is
-reported if identifiable, otherwise the SHA stands alone. No fetch on Mac.
+Workers launch with `scratch: true` (no Mac sidebar project needed). `worker.py`
+initializes an ephemeral Git repo inside the scratch directory, unpacks the
+Linux input snapshot (`tree.pack`) into it, and deletes the scratch files during
+`clean`. The Linux BASE SHA and snapshot determine the code under test. A
+matching origin branch is reported if identifiable, otherwise the SHA stands
+alone. No fetch on Mac.
 The worker needs Python 3, Git, shasum and
 `~/.local/share/mkr-worker/activate.sh`. Linux needs Python 3, Git, and
 the trusted Mekari mac-ab helper on PATH. Only use matching paired machines.
