@@ -66,18 +66,22 @@ which you picked and why in one line, and carry on.
 
 ## Models
 
-| Stage            | Default driver and model     | Light effort | Full effort |
-| ---------------- | ---------------------------- | ------------ | ----------- |
+| Stage            | Default driver and model      | Light effort | Full effort |
+| ---------------- | ----------------------------- | ------------ | ----------- |
 | `PRE_REVIEW`     | `claudeAgent claude-opus-5-5` | skipped      | high        |
 | `IMPLEMENTATION` | `codex gpt-6.3-astra`         | high         | high        |
-| `POST_REVIEW`    | `codex gpt-6.3-astra`         | high         | xhigh       |
+| `POST_REVIEW`    | `antigravity gemini-4-neon`   | high         | xhigh       |
 | `FIX`            | `codex gpt-6.3-astra`         | medium       | high        |
-| `VISUALIZE`      | `codex gpt-6.3-astra`         | medium       | medium      |
+| `VISUALIZE`      | `antigravity gemini-4-neon`   | medium       | medium      |
 
 Use the current handoff size at each stage, including after a light run becomes
 full. For unusually complex implementation work (such as concurrency, a tricky
 migration, or unfamiliar architecture), raise the default implementation effort
 to `xhigh`. Explicit stage overrides take precedence.
+
+POST_REVIEW runs on a different model family from the builder, so it reviews
+without the builder's blind spots. When the diff is mostly concurrency, auth,
+or payment logic, run POST_REVIEW on `codex gpt-6.3-astra xhigh` instead.
 
 ## Spawning a stage
 
