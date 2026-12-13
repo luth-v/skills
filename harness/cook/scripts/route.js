@@ -102,7 +102,7 @@
       'Do not retype the patch. Report test results, changed files, questions and the printed SHA256. Leave work intact for pickup.'
     ].join('\n')
     const launch = {...target,clientRequestId:job.branch,title:'Cook · '+job.branch,
-      generateTitle:false, message,modelSelection:{instanceId:request.provider,model:request.model,
+      generateTitle:false, notifyOnCompletion:true, message,modelSelection:{instanceId:request.provider,model:request.model,
         options:{reasoningEffort:request.effort || 'high'}},
       workspaceStrategy:{type:'worktree',branch:job.branch,baseRef:'HEAD',startFromOrigin:false}}
     // An ambiguous launch is never permission to run a second builder.

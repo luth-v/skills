@@ -75,9 +75,11 @@ Without `functions.exec`, drive the exact same protocol using T3 MCP tools
    On any pre-launch error, run `transfer.py close <id>` and `transfer.py release <id>`.
 3. **Launch & wait.** Run `transfer.py launch-spec <id> <stage> codex
    gpt-6.3-astra <effort>` and pass the returned JSON directly to
-   `t3_thread_launch`. Persist `id`, `threadId`, `environmentId`, `runId`, and
-   `link` in the handoff. Follow with `t3_thread_wait`, then `t3_thread_read`
-   and `transfer.py close <id>`.
+   `t3_thread_launch` (it sets `notifyOnCompletion: true` so T3 wakes this
+   thread when the worker finishes). Persist `id`, `threadId`, `environmentId`,
+   `runId`, and `link` in the handoff. End the turn to wait for the completion
+   wake (or call `t3_thread_wait`), then read with `t3_thread_read` and run
+   `transfer.py close <id>`.
 4. **Collect & clean.** Extract `COOK_PATCH <id> <sha> <b64>` from the worker's
    `command_execution` activity (`t3_thread_read(..., view:'activity')`), verify
    the SHA matches the worker's final message, and run `transfer.py apply <id>

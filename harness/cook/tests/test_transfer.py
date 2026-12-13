@@ -77,6 +77,7 @@ class Transfer(unittest.TestCase):
         bound = dict(self.job, projectId='p', macRoot=str(self.mac), path='u/worker.pyz', sha='a'*64, result={'sha': sha})
         spec = transfer.launch_spec(bound, 'fix', 'codex', 'gpt-6.3-astra', 'medium')
         self.assertTrue(spec['message'].startswith('!nopii'))
+        self.assertTrue(spec['notifyOnCompletion'])
         self.assertEqual(spec['workspaceStrategy']['baseRef'], 'HEAD')
         self.assertEqual(spec['modelSelection']['options']['reasoningEffort'], 'medium')
         clean = transfer.clean_spec(bound)

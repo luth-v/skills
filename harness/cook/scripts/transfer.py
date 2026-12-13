@@ -178,6 +178,7 @@ def launch_spec(job, stage, provider="codex", model="gpt-6.3-astra", effort="hig
         "clientRequestId": job["branch"],
         "title": "Cook · " + job["branch"],
         "generateTitle": False,
+        "notifyOnCompletion": True,
         "message": message,
         "modelSelection": {
             "instanceId": provider,
