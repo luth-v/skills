@@ -66,21 +66,21 @@ which you picked and why in one line, and carry on.
 
 ## Models
 
-| Stage            | Default driver and model      | Light effort | Full effort |
-| ---------------- | ----------------------------- | ------------ | ----------- |
-| `PRE_REVIEW`     | `claudeAgent claude-opus-5-5` | skipped      | xhigh       |
-| `IMPLEMENTATION` | `codex gpt-6.3-astra`         | high         | high        |
-| `POST_REVIEW`    | `antigravity gemini-4-neon`   | high         | xhigh       |
-| `FIX`            | `codex gpt-6.3-astra`         | medium       | high        |
-| `VISUALIZE`      | `claudeAgent claude-opus-5-5` | xhigh        | xhigh       |
+| Stage            | Light                                 | Full                                 |
+| ---------------- | ------------------------------------- | ------------------------------------ |
+| `PRE_REVIEW`     | skipped                               | `codex gpt-6.3-astra xhigh`          |
+| `IMPLEMENTATION` | `claudeAgent claude-opus-5-5 xhigh`   | `codex gpt-6.3-astra high`           |
+| `POST_REVIEW`    | `codex gpt-6.3-astra high`            | `antigravity gemini-4-neon xhigh`    |
+| `FIX`            | `claudeAgent claude-opus-5-5 xhigh`   | `codex gpt-6.3-astra high`           |
+| `VISUALIZE`      | `claudeAgent claude-opus-5-5 xhigh`   | `claudeAgent claude-opus-5-5 xhigh`  |
 
 Use the current handoff size at each stage, including after a light run becomes
-full. For unusually complex implementation work (such as concurrency, a tricky
-migration, or unfamiliar architecture), raise the default implementation effort
-to `xhigh`. Explicit stage overrides take precedence.
+full. For unusually complex full implementation work (such as concurrency, a
+tricky migration, or unfamiliar architecture), raise the default implementation
+effort to `xhigh`. Explicit stage overrides take precedence.
 
 POST_REVIEW runs on a different model family from the builder, so it reviews
-without the builder's blind spots. When the diff is mostly concurrency, auth,
+without the builder's blind spots. When a full diff is mostly concurrency, auth,
 or payment logic, run POST_REVIEW on `codex gpt-6.3-astra xhigh` instead.
 
 ## Spawning a stage
