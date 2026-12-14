@@ -2,14 +2,19 @@
 import base64
 import gzip
 import hashlib
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
+import secrets
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import zipfile
+
+SERVE_SECONDS = 3600
 
 
 def require(ok, error):
@@ -132,17 +137,59 @@ def patch(job):
                "--src-prefix=a/", "--dst-prefix=b/", job["tree"], tree)
 
 
-def finish(job):
+def serve(state, token):
+    """One patch, on loopback only, behind an unguessable path. Linux reads it through the bridge."""
+    body = state / "patch.b64"
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            if self.path != "/" + token or not body.exists():
+                self.send_error(404)
+                return
+            data = body.read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain; charset=us-ascii")
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(data)
+
+        def log_message(self, *args):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    server.timeout = 1
+    port = state / "serve.port"
+    port.with_suffix(".tmp").write_text(str(server.server_port))
+    port.with_suffix(".tmp").replace(port)
+    deadline = time.monotonic() + SERVE_SECONDS
+    while body.exists() and time.monotonic() < deadline:
+        server.handle_request()
+
+
+def finish(job, state):
     data = patch(job)
     encoded = base64.b64encode(gzip.compress(data)).decode()
     require(len(data) <= 4 * 1024**2 and len(encoded) <= 1000000,
             "large patch: retain worker for manual recovery")
-    # T3 stores command output separately from model-written text.
-    print("COOK_PATCH", job["id"], digest(data), encoded)
+    token = secrets.token_hex(16)
+    (state / "serve.port").unlink(missing_ok=True)
+    (state / "patch.b64").write_text(encoded)
+    subprocess.Popen([sys.executable, str(Path(sys.argv[0]).resolve()), "serve", token],
+                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                     stderr=subprocess.DEVNULL, start_new_session=True)
+    for _ in range(100):
+        if (state / "serve.port").exists():
+            print("COOK_READY", job["id"], digest(data), (state / "serve.port").read_text(), token)
+            return
+        time.sleep(0.1)
+    raise ValueError("patch server did not start")
 
 
-def clean(job, expected):
+def clean(job, expected, state):
     require(digest(patch(job)) == expected, "uncollected changes on Mac")
+    for name in ("patch.b64", "serve.port"):
+        (state / name).unlink(missing_ok=True)
     require(not git("diff", "--name-only", "--diff-filter=U"), "conflicts")
     require(not git("ls-files", "--other", "--ignored", "--exclude-standard"),
             "ignored files present, inspect before cleanup")
@@ -168,11 +215,13 @@ if __name__ == "__main__":
     state = Path(sys.argv[0]).resolve().parent
     if sys.argv[1] == "start":
         start()
+    elif sys.argv[1] == "serve":
+        serve(state, sys.argv[2])
     else:
         job = json.loads((state / "state.json").read_text())
         if sys.argv[1] == "finish":
-            finish(job)
+            finish(job, state)
         elif sys.argv[1] == "clean":
-            clean(job, sys.argv[2])
+            clean(job, sys.argv[2], state)
         else:
             raise ValueError("unknown worker operation")

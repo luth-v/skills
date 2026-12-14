@@ -31,12 +31,14 @@
   if (request.op === 'simulate') return choose(request.mac)
   const fallback = reason => ({route:request.mode === 'mac' ? 'stop' : 'local', reason})
   if (request.mode === 'local') return fallback('forced local')
+  const provisioned = {codex:['gpt-6.3-astra'], claudeAgent:['claude-opus-5-5','claude-sonnet-5-5']}
+  const instanceId = String(request.provider).startsWith('claudeAgent') ? 'claudeAgent' : request.provider
   const {op, id, threadId, runId} = request
   if (op === 'start') {
     if (!['auto','mac'].includes(request.mode)) throw Error('unknown machine mode')
     let job, target, environmentId
     try {
-      if (request.safe !== true || request.model !== 'gpt-6.3-astra' || request.provider !== 'codex')
+      if (request.safe !== true || !provisioned[instanceId]?.includes(request.model))
         return fallback('workspace, provider or task outside scope')
       if (!/^[a-f0-9]{40}$/.test(request.base)) return fallback('invalid base')
       const source = JSON.parse(await transfer('inspect',request.workspace))
@@ -52,7 +54,7 @@
         includeSubagents:true,statuses:['preparing','queued','starting','running','waiting']})
       if (running.threads.length) return fallback('Mac occupied')
       const caps = await api('orchestrator_capabilities',{environmentId,search:request.model})
-      if (!caps.providers.some(p=>p.providerInstanceId === request.provider &&
+      if (!caps.providers.some(p=>p.providerInstanceId === instanceId &&
           p.models.some(m=>m.id === request.model))) return fallback('model unavailable')
       const key = await shell('python3 -c "import uuid;print(uuid.uuid4().hex[:16])"')
       job = JSON.parse(await transfer('prepare',key,request.workspace,request.handoff,
@@ -84,12 +86,12 @@
         'Implement the handoff scope only. Report any open questions.',
       'Source "$HOME/.local/share/mkr-worker/activate.sh" before checks. Run applicable tests. Clean your generated artifacts only.',
       'Check all changed and untracked files for secrets or unrelated data before export. Stop if any. No publishing.',
-      'Run python3 "'+home+'/worker.pyz" finish in one terminal call with max_output_tokens 120000.',
-      'Do not retype the patch. Report test results, changed files, questions and the printed SHA256. Leave work intact for pickup.'
+      'Then run python3 "'+home+'/worker.pyz" finish once. It serves the patch for Linux to read; never print or retype the patch.',
+      'Report test results, changed files, questions and the COOK_READY line exactly as printed. Leave work intact for pickup.'
     ].join('\n')
     const launch = {environmentId,scratch:true,clientRequestId:job.branch,title:'Cook · '+job.branch,
-      generateTitle:false, notifyOnCompletion:true, message,modelSelection:{instanceId:request.provider,model:request.model,
-        options:{reasoningEffort:request.effort || 'high'}}}
+      generateTitle:false, notifyOnCompletion:true, message,modelSelection:{instanceId,model:request.model,
+        options:instanceId === 'codex' ? {reasoningEffort:request.effort || 'high'} : {effort:request.effort || 'xhigh'}}}
     // An ambiguous launch is never permission to run a second builder.
     try {
       const r = await api('t3_thread_launch', launch)
@@ -112,32 +114,23 @@
     : (t.projectId === projectId && t.branch === record.branch)
   if (op === 'collect') {
     if (record.result) return record.result
-    let cursor, patch
+    let cursor, ready
     do {
       const r = await api('t3_thread_read',{...thread,view:'activity',limit:40,maxCharsPerItem:20000,beforePosition:cursor})
       if (!runId || r.recentRuns.find(x=>x.runId===runId)?.status !== 'completed' || !matchesWorker(r.thread))
         throw Error('wrong or incomplete worker')
       for (const item of [...r.items].reverse()) {
-        if (item.type !== 'command_execution' || item.runId !== runId ||
-            !item.text?.includes('COOK_PATCH '+id+' ')) continue
-        let text = item.text, offset = item.nextTextOffset
-        while (offset != null && text.length < 1100000) {
-          const more = (await api('t3_thread_read',{...thread,view:'activity',itemId:item.itemId,
-            textOffset:offset,maxCharsPerItem:20000})).items[0]
-          if (more.nextTextOffset === offset) throw Error('missing output')
-          text += more.text
-          offset = more.nextTextOffset
-        }
-        patch = text.match(new RegExp('^COOK_PATCH '+id+' ([a-f0-9]{64}) ([A-Za-z0-9+/=]+)$','m'))
-        if (patch) break
+        if (item.type !== 'command_execution' || item.runId !== runId) continue
+        ready = item.text?.match(new RegExp('COOK_READY '+id+' ([a-f0-9]{64}) ([0-9]{2,5}) ([a-f0-9]{32})'))
+        if (ready) break
       }
       cursor = r.earlierPosition
-    } while (!patch && cursor != null)
-    if (!patch) throw Error('no complete patch; preserve worker')
+    } while (!ready && cursor != null)
+    if (!ready) throw Error('no patch address; preserve worker')
     const report = await api('t3_thread_read',{...thread,limit:10,maxCharsPerItem:20000})
     if (!report.items.some(i => i.type === 'assistant_message' && i.runId === runId &&
-        i.text?.toLowerCase().includes(patch[1]))) throw Error('missing matching SHA in worker report')
-    return JSON.parse(await transfer('apply',id,patch[1],patch[2]))
+        i.text?.toLowerCase().includes(ready[1]))) throw Error('missing matching SHA in worker report')
+    return JSON.parse(await transfer('fetch',id,ready[1],ready[2],ready[3]))
   }
   if (op === 'close') return transfer('close',id)
   if (op === 'clean') {

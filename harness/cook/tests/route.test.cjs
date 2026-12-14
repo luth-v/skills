@@ -69,3 +69,22 @@ test('invalid request releases the slot, ambiguous launch preserves it',async()=
     assert.equal(calls.some(c=>c.includes("'release'")),code==='invalid_request')
   }
 })
+test('Claude builds launch on the Mac\'s own Claude login', async()=>{
+  const wrapped=structuredContent=>async()=>({structuredContent})
+  const source={repo:'/amy/repo',scope:'amy',environmentId:'mac'}
+  let launched
+  const mock={
+    exec_command:async({cmd})=>({exit_code:0,output:cmd.includes("'inspect'") ? JSON.stringify(source) :
+      cmd.includes('uuid') ? 'abcd1234abcd1234' :
+      JSON.stringify({...source,id:'abcd1234abcd1234',branch:'cook-abcd1234abcd1234'})}),
+    mcp__t3_code__t3_environment_links:wrapped({links:[{environmentId:'mac',status:'reachable',access:'full-access'}]}),
+    mcp__t3_code__t3_environment_read:wrapped({machine:mac}),
+    mcp__t3_code__t3_thread_list:wrapped({threads:[]}),
+    mcp__t3_code__orchestrator_capabilities:wrapped({providers:[{providerInstanceId:'claudeAgent',models:[{id:'claude-opus-5-5'}]}]}),
+    mcp__t3_code__t3_thread_launch:async args=>{launched=args;return {structuredContent:{threadId:'t',runId:'r'}}}
+  }
+  const claude={...request,provider:'claudeAgent_amy',model:'claude-opus-5-5'}
+  assert.equal((await route(mock,claude)).route,'mac')
+  assert.deepEqual(launched.modelSelection,{instanceId:'claudeAgent',model:'claude-opus-5-5',options:{effort:'xhigh'}})
+  assert.match((await route(mock,{...claude,model:'claude-fable-5-2'})).reason,/scope/)
+})

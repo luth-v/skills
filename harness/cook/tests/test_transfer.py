@@ -5,6 +5,8 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from urllib.error import HTTPError
+from urllib.request import urlopen
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 import transfer
@@ -60,7 +62,11 @@ class Transfer(unittest.TestCase):
         Path('new').write_text('fixed')
         Path('binary').write_bytes(b'\0\x01\x02')
         Path('binary').chmod(0o755)
-        _,_,sha,encoded = self.worker('finish').split()
+        ready,_,sha,port,token = self.worker('finish').split()
+        self.assertEqual(ready,'COOK_READY')
+        with self.assertRaises(HTTPError):
+            urlopen(f'http://127.0.0.1:{port}/' + '0'*32)
+        encoded = urlopen(f'http://127.0.0.1:{port}/{token}').read().decode()
         os.chdir(self.linux)
         with self.assertRaisesRegex(ValueError,'checksum'):
             transfer.apply(self.job,'0'*64,encoded)
@@ -81,12 +87,17 @@ class Transfer(unittest.TestCase):
         self.assertTrue(spec['notifyOnCompletion'])
         self.assertNotIn('projectId', spec)
         self.assertEqual(spec['modelSelection']['options']['reasoningEffort'], 'medium')
+        claude = transfer.launch_spec(bound, 'fix', 'claudeAgent_amy', 'claude-opus-5-5')['modelSelection']
+        self.assertEqual(claude, {'instanceId': 'claudeAgent', 'model': 'claude-opus-5-5', 'options': {'effort': 'xhigh'}})
+        with self.assertRaisesRegex(ValueError, 'provisioned'):
+            transfer.launch_spec(bound, 'fix', 'claudeAgent', 'claude-fable-5-2')
         clean = transfer.clean_spec(bound)
         self.assertTrue(clean['message'].startswith('!nopii'))
         self.assertIn(sha, clean['message'])
         os.chdir(self.mac)
         self.worker('clean',sha)
         self.assertEqual(list(self.mac.iterdir()), [])
+        self.assertFalse((self.app.parent / 'patch.b64').exists())
 
     def test_scopes_and_base(self):
         repo = self.home / 'linux-repo'

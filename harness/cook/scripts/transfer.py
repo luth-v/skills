@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import zipfile
 
 from worker import git, rev, root, snapshot, check_files, digest, require
@@ -23,6 +24,23 @@ PROTOTYPE_EXTS = {
     ".svg", ".png", ".jpg", ".jpeg", ".webp",
 }
 PROTOTYPE_MAX_BYTES = 16 * 1024 * 1024
+STALE_SECONDS = 3600
+MAC_MODELS = {
+    "codex": {"models": ("gpt-6.3-astra",), "effort": "reasoningEffort", "default": "high"},
+    "claudeAgent": {"models": ("claude-opus-5-5", "claude-sonnet-5-5"), "effort": "effort", "default": "xhigh"},
+}
+
+
+def acquire(lock, key):
+    """A forgotten E2E lock expires. A Cook build's never does: its worker holds unpatched work."""
+    if lock.exists():
+        record = STATE / (lock.read_text() + ".json")
+        held = json.loads(record.read_text()) if record.exists() else {}
+        require(held.get("kind") == "e2e" and time.time() - held["started"] > STALE_SECONDS,
+                "Mac busy")
+        lock.unlink()
+    with lock.open("x") as f:
+        f.write(key)
 
 
 def close(job):
@@ -53,11 +71,15 @@ def send(job, file):
             "sha": sha}
 
 
+def tree_pack(tree):
+    objects = git("ls-tree", "-rt", "--format=%(objectname)", tree)
+    return git("pack-objects", "--stdout", data=tree.encode() + b"\n" + objects)
+
+
 def package(job, plan, archive):
     tree = job["tree"]
     check_files(tree)
-    objects = git("ls-tree", "-rt", "--format=%(objectname)", tree)
-    pack = git("pack-objects", "--stdout", data=tree.encode() + b"\n" + objects)
+    pack = tree_pack(tree)
     with zipfile.ZipFile(archive, "w") as z:
         z.write(Path(__file__).with_name("worker.py"), "__main__.py")
         z.writestr("tree.pack", pack)
@@ -132,6 +154,26 @@ def prepare(job, plan, stage, plan_path=None):
     return job
 
 
+def mac_selection(provider, model, effort):
+    # The Mac has one Claude login, so every Linux claudeAgent_* seat maps to it.
+    instance = "claudeAgent" if provider.startswith("claudeAgent") else provider
+    rule = MAC_MODELS.get(instance)
+    require(rule and model in rule["models"], "model not provisioned on the Mac")
+    return {"instanceId": instance, "model": model,
+            "options": {rule["effort"]: effort or rule["default"]}}
+
+
+def read_page(job, port, token):
+    require(re.fullmatch(r"[0-9]{2,5}", port) and re.fullmatch(r"[a-f0-9]{32}", token), "bad patch address")
+    env = dict(os.environ, AGENT_BROWSER_SESSION=job["session"])
+    try:
+        subprocess.run(["mac-ab", "open", f"http://127.0.0.1:{port}/{token}"], env=env,
+                       check=True, stdout=subprocess.DEVNULL)
+        return subprocess.check_output(["mac-ab", "get", "text", "body"], env=env, text=True).strip()
+    finally:
+        close(job)
+
+
 def apply(job, sha, encoded):
     root()
     require(str(Path.cwd()) == job["workspace"] and rev("HEAD") == job["base"]
@@ -147,8 +189,9 @@ def apply(job, sha, encoded):
     return {"sha": sha, "bytes": len(data), "tree": snapshot()}
 
 
-def launch_spec(job, stage, provider="codex", model="gpt-6.3-astra", effort="high"):
+def launch_spec(job, stage, provider="claudeAgent", model="claude-opus-5-5", effort=None):
     require(stage in ("implementation", "fix"), "local stage")
+    selection = mac_selection(provider, model, effort)
     require(job.get("environmentId"), "missing environment")
     home = "$HOME/.local/state/cook/" + job["branch"]
     message = "\n".join([
@@ -170,8 +213,8 @@ def launch_spec(job, stage, provider="codex", model="gpt-6.3-astra", effort="hig
         "Implement the handoff scope only. Report any open questions.",
         'Source "$HOME/.local/share/mkr-worker/activate.sh" before checks. Run applicable tests. Clean your generated artifacts only.',
         "Check all changed and untracked files for secrets or unrelated data before export. Stop if any. No publishing.",
-        'Run python3 "' + home + '/worker.pyz" finish in one terminal call with max_output_tokens 120000.',
-        "Do not retype the patch. Report test results, changed files, questions and the printed SHA256. Leave work intact for pickup.",
+        'Then run python3 "' + home + '/worker.pyz" finish once. It serves the patch for Linux to read; never print or retype the patch.',
+        "Report test results, changed files, questions and the COOK_READY line exactly as printed. Leave work intact for pickup.",
     ])
     return {
         "environmentId": job["environmentId"],
@@ -181,11 +224,7 @@ def launch_spec(job, stage, provider="codex", model="gpt-6.3-astra", effort="hig
         "generateTitle": False,
         "notifyOnCompletion": True,
         "message": message,
-        "modelSelection": {
-            "instanceId": provider,
-            "model": model,
-            "options": {"reasoningEffort": effort or "high"},
-        },
+        "modelSelection": selection,
     }
 
 
@@ -233,8 +272,7 @@ def main():
         job = prepare(dict(id=key, workspace=workspace, base=base), content, stage, plan_path=plan)
         require(json.loads(expected) == {k: job[k] for k in ("scope", "repo", "environmentId")},
                 "source changed")
-        with lock.open("x") as f:
-            f.write(key)
+        acquire(lock, key)
         try:
             with tempfile.TemporaryDirectory() as temp:
                 archive = Path(temp) / "worker.pyz"
@@ -268,17 +306,17 @@ def main():
         record.write_text(json.dumps(job))
     elif op == "launch-spec":
         stage = sys.argv[3]
-        provider = sys.argv[4] if len(sys.argv) > 4 else "codex"
-        model = sys.argv[5] if len(sys.argv) > 5 else "gpt-6.3-astra"
-        effort = sys.argv[6] if len(sys.argv) > 6 else "high"
+        provider = sys.argv[4] if len(sys.argv) > 4 else "claudeAgent"
+        model = sys.argv[5] if len(sys.argv) > 5 else "claude-opus-5-5"
+        effort = sys.argv[6] if len(sys.argv) > 6 else None
         print(json.dumps(launch_spec(job, stage, provider, model, effort)))
     elif op == "clean-spec":
         print(json.dumps(clean_spec(job)))
-    elif op == "apply":
+    elif op == "fetch":
+        sha, port, token = sys.argv[3:6]
         os.chdir(job["workspace"])
         require("result" not in job, "already applied")
-        raw = sys.stdin.read().strip() if (len(sys.argv) < 5 or sys.argv[4] == "-") else sys.argv[4]
-        result = apply(job, sys.argv[3], raw)
+        result = apply(job, sha, read_page(job, port, token))
         job["result"] = result
         record.write_text(json.dumps(job))
         print(json.dumps(result))

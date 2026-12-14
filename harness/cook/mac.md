@@ -14,13 +14,16 @@ repository, are eligible. Match by the primary Git directory, including
 when the parent runs in a linked worktree. Carry relevant workspace rules
 into the sanitized handoff, especially for Amy where the Linux parent
 instructions are outside the Git tree. Never mix workspace instructions.
-Use the agreed stage driver, model and effort. Only Codex Astra 6.3 is
-provisioned. For other providers, unsupported hosts or absent T3 tools,
-run locally in auto and stop in explicit mac mode.
+Use the agreed stage driver, model and effort. The Mac takes `codex`
+`gpt-6.3-astra` and `claudeAgent` `claude-opus-5-5` or `claude-sonnet-5-5`.
+It has one Claude login of its own, so any `claudeAgent_*` seat maps to its
+`claudeAgent`. For other providers or models, unsupported hosts or absent T3
+tools, run locally in auto and stop in explicit mac mode.
 
 Inspect the plan, source and (for FIX) diff before setting `safe: true`.
 This sends the whole non-ignored Git tree plus plan to the linked Mac. The
-patch travels back in T3 command output and stays in the worker history.
+worker serves the gzipped patch on a one-shot loopback page on the Mac, and
+Linux reads it through the bridge, so no model ever retypes it.
 No credentials, private evidence, production data, unrelated edits,
 throwaway-branch prototypes, external links, private dependencies unavailable
 on Mac, local services, tasks requiring git history, or references the Mac
@@ -38,9 +41,9 @@ Use a clean, dedicated Linux linked worktree under the repo's
 
 Run the trusted local helper from Codex `functions.exec`. Pass actual values
 from the run. Call the helper again for each operation. The helper opens a
-temporary local T3 status page via mac-ab and uses only bridge file staging,
-never attaches to a site. Read the mac-chrome skill before using that bridge.
-No files are published.
+temporary local T3 status page via mac-ab, stages files over the bridge and
+reads the patch from the worker's loopback page. It never attaches to a site.
+Read the mac-chrome skill before using that bridge. No files are published.
 
 ```js
 const source = await tools.exec_command({
@@ -66,22 +69,22 @@ Without `functions.exec`, drive the exact same protocol using T3 MCP tools
    Mac), `t3_thread_list({environmentId, allProjects:true, includeSubagents:true,
    statuses:['preparing','queued','starting','running','waiting']})` (0 active
    threads), and `orchestrator_capabilities({environmentId, search:model})`
-   (`codex` + `gpt-6.3-astra`). If any check fails: run locally in `auto`, or
-   stop in `mac`.
+   (the stage's provider and model). If any check fails: run locally in
+   `auto`, or stop in `mac`.
 2. **Prepare.** Generate a 16-hex `id`, run `transfer.py prepare <id>
    "$WORKSPACE" "$HANDOFF" "$BASE" <stage> '<inspect_json>'`. On any
    pre-launch error, run `transfer.py close <id>` and `transfer.py release <id>`.
-3. **Launch & wait.** Run `transfer.py launch-spec <id> <stage> codex
-   gpt-6.3-astra <effort>` and pass the returned JSON directly to
+3. **Launch & wait.** Run `transfer.py launch-spec <id> <stage> <provider>
+   <model> <effort>` and pass the returned JSON directly to
    `t3_thread_launch` (it sets `notifyOnCompletion: true` so T3 wakes this
    thread when the worker finishes). Persist `id`, `threadId`, `environmentId`,
    `runId`, and `link` in the handoff. End the turn to wait for the completion
    wake (or call `t3_thread_wait`), then read with `t3_thread_read` and run
    `transfer.py close <id>`.
-4. **Collect & clean.** Extract `COOK_PATCH <id> <sha> <b64>` from the worker's
-   `command_execution` activity (`t3_thread_read(..., view:'activity')`), verify
-   the SHA matches the worker's final message, and run `transfer.py apply <id>
-   <sha> <b64>`. Once verified on Linux, run `transfer.py clean-spec <id>` and
+4. **Collect & clean.** Take `COOK_READY <id> <sha> <port> <token>` from the
+   worker's `command_execution` activity (`t3_thread_read(...,
+   view:'activity')`), verify the SHA matches the worker's final message, and
+   run `transfer.py fetch <id> <sha> <port> <token>`. Once verified on Linux, run `transfer.py clean-spec <id>` and
    send its `{clientRequestId, message}` with `t3_thread_send`. Wait for that
    run, confirm clean removal, then archive with `t3_thread_organize` and run
    `transfer.py release <id>`.
@@ -89,7 +92,7 @@ Without `functions.exec`, drive the exact same protocol using T3 MCP tools
 ### Placement and lifecycle rules
 
 - Use lowercase `implementation` or `fix`, absolute workspace and handoff
-  paths, the full BASE SHA, `provider: 'codex'`, and `model: 'gpt-6.3-astra'`.
+  paths, the full BASE SHA, and the stage's own provider and model.
   For FIX follow the implementation's placement. If it ran locally stay
   local. If it ran remotely use mac again, falling back to local only for an
   auto run with a confirmed pre-launch block. A resumed FIX without recorded
@@ -110,7 +113,8 @@ Without `functions.exec`, drive the exact same protocol using T3 MCP tools
   Follow t3_thread_launch with t3_thread_wait using the returned IDs until
   finished. Read the worker's final report with t3_thread_read. Run
   `await route(tools, {...job, op:'close'})` once the worker has copied the
-  package or reached a terminal state, including failure. Never close an
+  package or reached a terminal state, including failure. `collect` opens its
+  own session for the patch and closes it. Never close an
   unrelated bridge session.
 - On completed build, call `await route(tools, {...job, op:'collect'})`.
   Match its sha to the worker report. Check Linux diff including new files
@@ -154,11 +158,13 @@ The worker needs Python 3, Git, shasum and
 the trusted Mekari mac-ab helper on PATH. Only use matching paired machines.
 The worker sees the exact input in the index and worktree, including new files
 from the build for FIX. Its HEAD stays on the Mac's local base.
-The patch cap is 1,000,000 base64 characters and 4 MiB uncompressed (`transfer.py apply <id> <sha> -` reads base64 from stdin for large patches).
-Keep larger jobs local. A failed collection retains the work for recovery.
+The patch cap is 1,000,000 base64 characters and 4 MiB uncompressed. Keep
+larger jobs local. A failed collection retains the work for recovery: the
+page stays up for an hour, and `finish` can be run again on the Mac.
 
 Linux keeps private job records in `~/.local/state/cook/mac/<id>.json`.
-A surviving `active` file blocks new remote builds. For a confirmed launch
+A surviving `active` file blocks new remote builds. The Mac takes one job at a
+time, [E2E runs](mac-checks.md) included. For a confirmed launch
 rejection with **no worker**, close the bridge via `python3 -B
 ~/.agents/skills/cook/scripts/transfer.py close ID` and release with the
 same command using `release ID`. Never clear the lock on a timeout alone.
