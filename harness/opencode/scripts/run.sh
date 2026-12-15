@@ -29,13 +29,15 @@ Prompt on stdin only.
                            Must not include #variant; pass the variant via --effort.
   --effort <level>        Override effort (else SKILL.md / OPENCODE_SUBAGENT_EFFORT);
                            maps to the #variant suffix in the model reference.
-  --cd <dir>              Working root for opencode2 run (process cwd); required
+  --cd <dir>              Working root for OpenCode v2 run (process cwd); required
   --resume <session_id>   Cold-resume that exact session (`run -s <id>`, ses_… form).
                           Exact id required — never --continue.
   --timeout <seconds>     Kill OpenCode after N seconds (exit 124)
   --no-timeout            Wait until OpenCode finishes (same as --timeout 0)
-  --read-only             Not supported: exits 2 before OpenCode starts
-                          (OPENCODE_SUBAGENT_READ_ONLY=1)
+  --read-only             Read/search only inside --cd; denies writes, shell, web,
+                          MCP, and external directories via OPENCODE_CONFIG_CONTENT
+                          (OPENCODE_SUBAGENT_READ_ONLY=1). `read` refuses .env*,
+                          but grep can still print their lines.
 
 Live progress: stderr + $TMPDIR/agent-subagent/latest-opencode.log (LOG= path printed early).
 Session id: `SESSION=<sessionID>` on stderr + log from the first event.
@@ -89,12 +91,6 @@ if [[ "$READ_ONLY" != 0 && "$READ_ONLY" != 1 ]]; then
   echo "run.sh: invalid read-only value: '$READ_ONLY' (expected 0 or 1)" >&2
   exit 2
 fi
-# Fail closed: `--agent plan` still fetches URLs and `--auto` approves anything not
-# explicitly denied, so opencode2 run has no enforceable read-only mode.
-if [[ "$READ_ONLY" -eq 1 ]]; then
-  echo "run.sh: --read-only is not supported by opencode2 run (no enforceable read-only mode); use the claude or codex harness" >&2
-  exit 2
-fi
 
 if [[ -z "$MODEL" ]]; then
   MODEL="$(skill_default "$SKILL_MD" model)"
@@ -118,8 +114,13 @@ if [[ ! -d "$WORKDIR" ]]; then
   echo "run.sh: --cd directory does not exist: $WORKDIR" >&2
   exit 2
 fi
-if ! command -v opencode2 >/dev/null 2>&1; then
-  echo "run.sh: opencode2 not found on PATH; v1 opencode is not a fallback" >&2
+OPENCODE_BIN=""
+if command -v opencode2 >/dev/null 2>&1; then
+  OPENCODE_BIN="opencode2"
+elif command -v opencode >/dev/null 2>&1 && [[ "$(opencode --version 2>/dev/null || true)" == *"v2."* ]]; then
+  OPENCODE_BIN="opencode"
+else
+  echo "run.sh: OpenCode v2 CLI (opencode2 or opencode v2.x) not found on PATH; v1 opencode is not a fallback" >&2
   exit 127
 fi
 
@@ -141,10 +142,19 @@ if [[ -n "$RESUME_ID" ]]; then
   OPENCODE_ARGS+=(-s "$RESUME_ID")
 fi
 
+# In --read-only mode, deny everything by default (writes, shell, web, subagent,
+# external_directory, MCP) and allow only read (except .env*), grep, and glob.
+# grep is not filtered by path, so it can still print lines from .env*.
+ENV_ARGS=()
+if [[ "$READ_ONLY" -eq 1 ]]; then
+  RO_CONFIG='{"permission":{"*":"deny","read":{"*":"allow","*.env":"deny","*.env.*":"deny","*.env.example":"allow"},"grep":"allow","glob":"allow"}}'
+  ENV_ARGS=(OPENCODE_CONFIG_CONTENT="$RO_CONFIG")
+fi
+
 run_pipeline() {
   (
     cd "$WORKDIR" &&
-      printf '%s' "$PROMPT" | opencode2 "${OPENCODE_ARGS[@]}" | python3 "$LIVE_LOG_PY" --harness opencode --log "$LOG_FILE"
+      printf '%s' "$PROMPT" | env "${ENV_ARGS[@]}" "$OPENCODE_BIN" "${OPENCODE_ARGS[@]}" | python3 "$LIVE_LOG_PY" --harness opencode --log "$LOG_FILE"
   )
 }
 

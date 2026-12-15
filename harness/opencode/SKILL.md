@@ -19,7 +19,7 @@ description: >-
 
 ## Req
 
-- `opencode2` on PATH
+- `opencode2` or `opencode` v2.x on PATH (v1 `opencode` is not a fallback)
 - Trusted project dir (pass `--cd`)
 - Auth configured for the selected provider/model
 
@@ -67,10 +67,11 @@ inline.
 - `opencode2 run -m …#… --auto --format json --standalone`, with `--cd` applied as a
   process working-directory change
 - `--auto` for non-interactive permissions; no `--pure`
-- `--read-only` (or `OPENCODE_SUBAGENT_READ_ONLY=1`) exits 2 before OpenCode starts:
-  `opencode2 run` has no enforceable read-only mode (`--agent plan` still fetches URLs;
-  `--auto` approves anything not explicitly denied). Use claude or codex for read-only
-  work.
+- `--read-only` (or `OPENCODE_SUBAGENT_READ_ONLY=1`) overrides `OPENCODE_CONFIG_CONTENT`
+  to deny `*` (writes, shell, web, subagent, `external_directory`, MCP) and allow only
+  `read` (except `*.env` / `*.env.*`, still allowing `*.env.example`), `grep`, and `glob`
+  within `--cd`. `grep` ignores the `.env` rule and can print matching lines from those
+  files, so keep secrets out of the folder
 - JSONL filtered via `_shared/live-log.py` with harness `opencode`
 - optional `--resume <session_id>` → `opencode2 run -s <id>` (exact id)
 - stdin required; `--cd` required and mapped to the process working directory
