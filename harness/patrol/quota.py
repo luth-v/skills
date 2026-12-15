@@ -31,23 +31,19 @@ def seat_available(root, seat, now):
 
 
 def main():
-    if len(sys.argv) > 1:
-        root = Path.home() / ".cache/openusage-omarchy/snapshots"
+    """Check each named provider (agy, codex) or Claude seat; default agy and codex."""
+    home = Path.home()
+    for name in sys.argv[1:] or ("agy", "codex"):
+        if name in ("agy", "codex"):
+            check, root, label = available, home / ".local/state/omarchy/agents/usage", name
+        else:
+            check, root, label = seat_available, home / ".cache/openusage-omarchy/snapshots", "project Claude"
         try:
-            if seat_available(root, sys.argv[1], time.time()):
-                return 0
+            if check(root, name, time.time()):
+                continue
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
             pass
-        print("idle: quota unavailable (project Claude)")
-        return 1
-    root = Path.home() / ".local/state/omarchy/agents/usage"
-    for provider in ("agy", "codex"):
-        try:
-            if available(root, provider, time.time()):
-                continue
-        except (OSError, ValueError, KeyError, TypeError):
-            pass
-        print(f"idle: quota unavailable ({provider})")
+        print(f"idle: quota unavailable ({label})")
         return 1
     return 0
 
