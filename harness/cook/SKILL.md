@@ -26,10 +26,13 @@ Cook needs T3 Code. Without the `t3-code` tools (`orchestrator_capabilities`,
 
 - `/cook` ends at an open PR, which this thread keeps looking after.
 - `/cook and serve` (or `/cook serve`) carries on to merged. `serve` is a flag,
-  separate from the task.
+  separate from the task. The parent owns the entire agreed plan through
+  merge. Phase boundaries are progress checkpoints. Continue automatically
+  unless blocked, a decision needs the user, or the user requested a pause.
 - The task is what this thread agreed on, plus any words after `/cook`. The
   thinking is already done: when a product question is still open, ask it before
   anything spawns.
+- When a UI/UX decision is still open, visualize it before asking. Carry the approved design forward through the [locked prototype workflow](locked-prototype.md).
 - Parts that don't depend on each other run side by side, each with its own
   worktree, handoff, and PR.
 
@@ -137,6 +140,9 @@ word. Under `GATE=assume` nobody is there to say it, so it is a stage failure.
    `~/.local/state/cook/<repo>-<slug>.md` yourself, so a fresh agent can build
    from it alone:
    - the task, and what changes for users;
+   - for a phased plan with `SERVE: yes`, all agreed phases, their dependencies,
+     and current status. Update this as phases finish so a resume picks up
+     the next ready phase;
    - `## Claims`: every fact the plan rests on, each marked `checked` (and how)
      or `assumed`;
    - specs, ADRs, issues, and diffs by path or ID rather than copied, with
@@ -175,9 +181,18 @@ word. Under `GATE=assume` nobody is there to say it, so it is a stage failure.
 5. **IMPLEMENTATION.** First record `BASE: <rev-parse HEAD>` in the handoff if
    it has none (plus `BASE_DIRTY: yes` when the workspace already had changes).
    The prompt: you are the builder; edit the code yourself; scope is the handoff
-   only; run the repo's checks for what you touch; an open question means stop
-   and report it. Done when the builder reports finished work with its checks,
-   and every open question surfaced or "none".
+   only; run the repo's checks for what you touch. With `SERVE: yes`, work
+   through all assigned phases in dependency order without waiting for approval
+   between phases. Resolve questions you can verify yourself. Stop and report
+   a blocker, a decision that needs the user, or an explicitly requested pause.
+   Without serve, stop and report any open question as usual.
+
+   The parent verifies completed work and check results against the handoff.
+   With `SERVE: yes`, if the builder finished only part of the plan, continue
+   IMPLEMENTATION for the remaining ready phases. When a later phase depends
+   on a PR merging, finish steps 6–9 for that PR and start the dependent work
+   automatically once it merges. The run is done only when every agreed phase
+   has merged.
 
    Then look at what actually changed. A light run that now meets a **Full**
    condition becomes `SIZE: full` from here, without restarting.
