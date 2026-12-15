@@ -104,8 +104,8 @@ Merge only when the user asked for it in this thread: `/cook and serve`,
 - **Reviewed**: nothing under a handoff's `### Leftovers`, and no unreviewed
   fix. A fix made after the review (a handoff's `### Fixed`, or a commit you
   pushed for feedback, a check, or a conflict) gets a re-check first: a reviewer
-  spawned the way `/cook` spawns a stage (`claude-fable-5-2` at `high`), asked
-  whether the fix resolves its point and breaks nothing.
+  on `/cook`'s `POST_REVIEW` model for the PR's size, spawned the way `/cook`
+  spawns a stage, asked whether the fix resolves its point and breaks nothing.
 
 Then check what merging deploys (CI config, repo docs). Reaching **production**
 → ask once more first, whatever was said before. Staging or a test environment →
