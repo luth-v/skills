@@ -1,3 +1,4 @@
+import io
 import json
 import os
 from pathlib import Path
@@ -211,6 +212,19 @@ class Cloud(unittest.TestCase):
                 cloud.clean_plan(bad, '/w')
         kept = cloud.clean_plan('## A\n### Private evidence\nx\n#### deeper\ny\n### After\nz\nthe token: refreshes\n'.replace(': refreshes', ' refreshes'), '/w')
         self.assertEqual(kept, '## A\n### After\nz\nthe token refreshes\n')
+
+    def test_go_release(self):
+        self.repo('own')
+        self.assertEqual(cloud.go_release(snapshot()), ('', ''))
+        Path('go.mod').write_text('module x\n\ngo 1.26.0\n')
+        Path('api').mkdir()
+        Path('api/go.mod').write_text('module y\n\ngo 1.27.5\n')
+        listing = io.BytesIO(json.dumps([{'version': 'go1.27.5', 'files': [
+            {'filename': 'go1.27.5.linux-amd64.tar.gz', 'sha256': 'abc'}]}]).encode())
+        with mock.patch.object(cloud.urllib.request, 'urlopen', return_value=listing):
+            self.assertEqual(cloud.go_release(snapshot()), ('go1.27.5', 'abc'))
+        with mock.patch.object(cloud.urllib.request, 'urlopen', side_effect=OSError):
+            self.assertEqual(cloud.go_release(snapshot()), ('', ''))
 
     def test_quota_words(self):
         for real in ("You've hit your usage limit.", 'You have reached your weekly limit', 'Quota exceeded'):

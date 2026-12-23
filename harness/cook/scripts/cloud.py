@@ -20,6 +20,7 @@ import sys
 import tarfile
 import tempfile
 import time
+import urllib.request
 
 from worker import check_files, git, require, rev, snapshot
 
@@ -48,6 +49,14 @@ set -euo pipefail
 git cat-file -e "$BASE^{commit}" 2>/dev/null || git fetch -q --depth=200 origin "$IN" 2>/dev/null || true
 git cat-file -e "$BASE^{commit}" 2>/dev/null || git fetch -q --unshallow origin "$IN"
 git checkout -q -B "$OUT" "$INPUT"
+# Codex machines have no Go, and their /usr/bin/go is a board game.
+if [ -n "$GO_VERSION" ] && ! timeout 10 go version </dev/null 2>/dev/null | grep -q '^go version go'; then
+  curl -fsSL -m 300 -o /tmp/.cook/go.tgz "https://go.dev/dl/$GO_VERSION.linux-amd64.tar.gz"
+  echo "$GO_SHA  /tmp/.cook/go.tgz" | sha256sum -c - >/dev/null
+  tar -C /tmp/.cook -xzf /tmp/.cook/go.tgz && rm /tmp/.cook/go.tgz
+  ln -sf /tmp/.cook/go/bin/go /tmp/.cook/go/bin/gofmt /usr/local/bin/ 2>/dev/null || true
+  echo "Go installed. Run this in every shell: export PATH=/tmp/.cook/go/bin:\\$PATH"
+fi
 echo "COOK_READY $ID base=$BASE input=$INPUT"
 """
 
@@ -217,10 +226,30 @@ def task_text(job):
     return "\n".join(lines) + "\n"
 
 
+def go_release(tree):
+    """The newest Go a module in the tree asks for, with the official checksum. Empty when there is none."""
+    wanted = []
+    for path in git("ls-tree", "-r", "--name-only", tree).decode().splitlines():
+        if path == "go.mod" or path.endswith("/go.mod"):
+            found = re.search(r"(?m)^go (\d+)\.(\d+)\.(\d+)$", git("cat-file", "blob", f"{tree}:{path}").decode())
+            if found:
+                wanted.append(tuple(map(int, found.groups())))
+    if not wanted:
+        return "", ""
+    version = "go" + ".".join(map(str, max(wanted)))
+    try:
+        with urllib.request.urlopen("https://go.dev/dl/?mode=json&include=all", timeout=20) as r:
+            files = next(x["files"] for x in json.load(r) if x["version"] == version)
+        return version, next(f["sha256"] for f in files if f["filename"] == version + ".linux-amd64.tar.gz")
+    except (OSError, ValueError, StopIteration):
+        return "", ""
+
+
 def write_package(folder, job, plan):
     folder.mkdir(parents=True)
     env = {"ID": job["id"], "BASE": job["base"], "INPUT": job["input"], "IN": job["in"],
            "OUT": job["out"], "TRANSPORT": job["transport"]}
+    env["GO_VERSION"], env["GO_SHA"] = go_release(job["tree"]) if job["family"] == "codex" else ("", "")
     (folder / "job.env").write_text("".join(f"{k}={shlex.quote(v)}\n" for k, v in env.items()))
     (folder / "start.sh").write_text(START)
     (folder / "finish.sh").write_text(FINISH)
