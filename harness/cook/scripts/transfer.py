@@ -27,7 +27,8 @@ PROTOTYPE_MAX_BYTES = 16 * 1024 * 1024
 STALE_SECONDS = 3600
 MAC_MODELS = {
     "codex": {"models": ("gpt-6.3-astra",), "effort": "reasoningEffort", "default": "high"},
-    "claudeAgent": {"models": ("claude-opus-5-5", "claude-sonnet-5-5"), "effort": "effort", "default": "xhigh"},
+    "claudeAgent": {"models": ("claude-opus-5-6", "claude-sonnet-5-6", "claude-opus-5-5", "claude-sonnet-5-5"),
+                    "effort": "effort", "default": "medium"},
 }
 
 
@@ -189,7 +190,7 @@ def apply(job, sha, encoded):
     return {"sha": sha, "bytes": len(data), "tree": snapshot()}
 
 
-def launch_spec(job, stage, provider="claudeAgent", model="claude-opus-5-5", effort=None):
+def launch_spec(job, stage, provider="claudeAgent", model="claude-opus-5-6", effort=None):
     require(stage in ("implementation", "fix"), "local stage")
     selection = mac_selection(provider, model, effort)
     require(job.get("environmentId"), "missing environment")
@@ -307,7 +308,7 @@ def main():
     elif op == "launch-spec":
         stage = sys.argv[3]
         provider = sys.argv[4] if len(sys.argv) > 4 else "claudeAgent"
-        model = sys.argv[5] if len(sys.argv) > 5 else "claude-opus-5-5"
+        model = sys.argv[5] if len(sys.argv) > 5 else "claude-opus-5-6"
         effort = sys.argv[6] if len(sys.argv) > 6 else None
         print(json.dumps(launch_spec(job, stage, provider, model, effort)))
     elif op == "clean-spec":

@@ -31,7 +31,7 @@
   if (request.op === 'simulate') return choose(request.mac)
   const fallback = reason => ({route:request.mode === 'mac' ? 'stop' : 'local', reason})
   if (request.mode === 'local') return fallback('forced local')
-  const provisioned = {codex:['gpt-6.3-astra'], claudeAgent:['claude-opus-5-5','claude-sonnet-5-5']}
+  const provisioned = {codex:['gpt-6.3-astra'], claudeAgent:['claude-opus-5-6','claude-sonnet-5-6','claude-opus-5-5','claude-sonnet-5-5']}
   const instanceId = String(request.provider).startsWith('claudeAgent') ? 'claudeAgent' : request.provider
   const {op, id, threadId, runId} = request
   if (op === 'start') {

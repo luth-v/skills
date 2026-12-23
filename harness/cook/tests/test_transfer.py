@@ -87,8 +87,8 @@ class Transfer(unittest.TestCase):
         self.assertTrue(spec['notifyOnCompletion'])
         self.assertNotIn('projectId', spec)
         self.assertEqual(spec['modelSelection']['options']['reasoningEffort'], 'medium')
-        claude = transfer.launch_spec(bound, 'fix', 'claudeAgent_amy', 'claude-opus-5-5')['modelSelection']
-        self.assertEqual(claude, {'instanceId': 'claudeAgent', 'model': 'claude-opus-5-5', 'options': {'effort': 'xhigh'}})
+        claude = transfer.launch_spec(bound, 'fix', 'claudeAgent_amy', 'claude-opus-5-6')['modelSelection']
+        self.assertEqual(claude, {'instanceId': 'claudeAgent', 'model': 'claude-opus-5-6', 'options': {'effort': 'medium'}})
         with self.assertRaisesRegex(ValueError, 'provisioned'):
             transfer.launch_spec(bound, 'fix', 'claudeAgent', 'claude-fable-5-2')
         clean = transfer.clean_spec(bound)

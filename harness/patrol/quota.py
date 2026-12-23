@@ -1,5 +1,6 @@
 """Read local usage snapshots only. Exit nonzero to skip scheduled work."""
 from datetime import datetime
+from functools import partial
 import json
 import sys
 import time
@@ -15,18 +16,51 @@ def available(root, provider, now):
     return bool(limits) and all(0 <= item["percent"] < 0.90 for item in limits)
 
 
-def seat_available(root, seat, now):
+def _rate_limited(path, now):
+    """True while the usage reader is backing off, with slack for its next poll."""
+    try:
+        backoff = json.loads(path.with_name(path.stem + ".backoff.json").read_text())
+        return now < datetime.fromisoformat(backoff["until"]).timestamp() + 600
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
+
+def _cooling_down(cooldowns, seat, now):
+    """True while a recorded usage limit is unexpired; an unreadable record counts."""
+    if not cooldowns.exists():
+        return False
+    entry = json.loads(cooldowns.read_text()).get(seat)
+    return bool(entry) and now < datetime.fromisoformat(entry["resetsAt"]).timestamp()
+
+
+def _snapshot_ok(path, now):
+    entry = json.loads(path.read_text())["snapshot"]
+    age = now - datetime.fromisoformat(entry["fetchedAt"]).timestamp()
+    if entry.get("error") or age < 0:
+        return False
+    if age <= 1800:
+        cap = 0.9
+    elif age <= 6 * 3600 and _rate_limited(path, now):
+        cap = 0.5  # Stale only because usage reads are blocked: want more headroom.
+    else:
+        return False
+    metrics = entry["metrics"]
+    keys = [k for k in ("session", "weekly") if k in metrics]
+    return "weekly" in metrics and all(
+        0 <= metrics[k]["used"] < cap * metrics[k]["limit"] for k in keys
+    )
+
+
+def seat_available(root, seat, now, cooldowns):
+    if _cooling_down(cooldowns, seat, now):
+        return False
+    if seat == "claudeAgent":
+        return _snapshot_ok(root / "claude.json", now)
     labels = {"claudeAgent_amy": ("amy", "amanah"), "claudeAgent_mkr": ("mkr", "mekari")}
     for path in root.glob("claude:????????.json"):
-        entry = json.loads(path.read_text())["snapshot"]
-        if not any(tag in entry["label"].lower() for tag in labels[seat]):
-            continue
-        age = now - datetime.fromisoformat(entry["fetchedAt"]).timestamp()
-        if entry.get("error") or not 0 <= age <= 1800:
-            continue
-        metrics = entry["metrics"]
-        return all(0 <= metrics[k]["used"] < 0.9 * metrics[k]["limit"]
-                   for k in ("session", "weekly"))
+        label = json.loads(path.read_text())["snapshot"]["label"].lower()
+        if any(tag in label for tag in labels[seat]):
+            return _snapshot_ok(path, now)
     return False
 
 
@@ -35,9 +69,13 @@ def main():
     home = Path.home()
     for name in sys.argv[1:] or ("agy", "codex"):
         if name in ("agy", "codex"):
-            check, root, label = available, home / ".local/state/omarchy/agents/usage", name
+            root, label = home / ".local/state/omarchy/agents/usage", name
+            check = available
         else:
-            check, root, label = seat_available, home / ".cache/openusage-omarchy/snapshots", "project Claude"
+            label = "Claude" if name == "claudeAgent" else "project Claude"
+            root = home / ".cache/openusage-omarchy/snapshots"
+            cooldowns = home / ".local/state/claude-quota-cooldown.json"
+            check = partial(seat_available, cooldowns=cooldowns)
         try:
             if check(root, name, time.time()):
                 continue

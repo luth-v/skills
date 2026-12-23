@@ -2,9 +2,9 @@
 
 The Linux parent uses this for IMPLEMENTATION and FIX only. The user enabled
 isolated T3 worker threads for these stages. The existing thread stays on
-Linux. Keep the user-facing conversation, pre-review, review, Git credentials,
-commits, PRs and merges there. Do not use thread handoff. A linked
-`delegate_task` cannot isolate a worktree.
+Linux. Keep the user-facing conversation, pre-review, review, Linux `VERIFY`,
+Git credentials, commits, PRs and merges there. Do not use thread handoff. A
+linked `delegate_task` cannot isolate a worktree.
 
 ## Eligibility
 
@@ -15,7 +15,8 @@ when the parent runs in a linked worktree. Carry relevant workspace rules
 into the sanitized handoff, especially for Amy where the Linux parent
 instructions are outside the Git tree. Never mix workspace instructions.
 Use the agreed stage driver, model and effort. The Mac takes `codex`
-`gpt-6.3-astra` and `claudeAgent` `claude-opus-5-5` or `claude-sonnet-5-5`.
+`gpt-6.3-astra` and `claudeAgent` Opus or Sonnet, 5.6 or 5.5
+(`claude-opus-5-6`, `claude-sonnet-5-6`, `claude-opus-5-5`, `claude-sonnet-5-5`).
 It has one Claude login of its own, so any `claudeAgent_*` seat maps to its
 `claudeAgent`. For other providers or models, unsupported hosts or absent T3
 tools, run locally in auto and stop in explicit mac mode.
@@ -26,11 +27,13 @@ worker serves the gzipped patch on a one-shot loopback page on the Mac, and
 Linux reads it through the bridge, so no model ever retypes it.
 No credentials, private evidence, production data, unrelated edits,
 throwaway-branch prototypes, external links, private dependencies unavailable
-on Mac, local services, tasks requiring git history, or references the Mac
-can't resolve. Locked-prototype handoffs backed by a sibling mock/screenshot
-folder (`<handoff>/`) are eligible: `transfer.py` bundles safe mock/image
-assets into the worker package and rewrites their paths in `plan.md`, while
-Linux runs visual/browser verification during `POST_REVIEW`.
+on Mac, build-time local services, tasks requiring git history, or references
+the Mac can't resolve. Locked-prototype handoffs backed by a sibling
+mock/screenshot folder (`<handoff>/`) are eligible: `transfer.py` bundles safe
+mock/image assets into the worker package and rewrites their paths in
+`plan.md`, while Linux runs visual/browser verification during `POST_REVIEW`.
+Tasks with `T1`–`T3` runtime verification stay eligible for Mac builds too:
+`VERIFY` always runs on Linux after `collect`.
 Never send secrets even with `mac`. Route uncertain cases locally in auto.
 Use a clean, dedicated Linux linked worktree under the repo's
 `.worktrees/` or T3's `~/.t3/worktrees/` for the first build. No extra commits between steps.

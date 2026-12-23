@@ -30,20 +30,20 @@ Done when the mode, the repos with their areas, the seams, `GUARD`, `HQ`, `GUARD
 
 | Role    | Default (`driverKind model [effort]`) |
 | ------- | ------------------------------------- |
-| `GUARD` | `antigravity gemini-4-neon medium`    |
+| `GUARD` | `antigravity gemini-helium xhigh`     |
 | `HQ`    | `codex gpt-6.3-astra medium`          |
 
 For Night patrol only, pass these overrides to Cook. Explicit invoke overrides win. Use Cook's size decision and recompute at each stage if light becomes full. Leave other Cook users unchanged.
 
 | Stage | Light | Full |
 | --- | --- | --- |
-| PRE_REVIEW | skipped | `claudeAgent claude-opus-5-5 high` on the project's Claude seat |
-| IMPLEMENTATION | `codex gpt-6.3-astra medium` | `codex gpt-6.3-astra high` |
+| PRE_REVIEW | skipped | `claudeAgent claude-opus-5-6 high` on the project's Claude seat |
+| IMPLEMENTATION | `antigravity gemini-helium xhigh` | `codex gpt-6.3-astra high` |
 | POST_REVIEW | `codex gpt-6.3-astra high` | same |
 | FIX | `codex gpt-6.3-astra medium` | same |
-| VISUALIZE | `antigravity gemini-4-neon medium` | same |
+| VISUALIZE | `antigravity gemini-helium xhigh` | same |
 
-Scheduled runs use the caller's quota preflight. On this machine `python3 ~/.agents/skills/patrol/quota.py` checks Neon and Astra. For project-only runs, check `python3 ~/.agents/skills/patrol/quota.py <CLAUDE_INSTANCE>` immediately before Full pre-review only. A nonzero exit means unavailable (at least 90% used, missing or older than 30 minutes). A project-only run must stop on a missing seat or usage limit, without retrying on a personal account or skipping a required review. Clean up and end on `idle: quota unavailable (<provider>)`. If a paired PR already opened, follow step 7's partial-failure rule.
+Scheduled runs use the caller's quota preflight. On this machine `python3 ~/.agents/skills/patrol/quota.py` checks Neon and Astra. Immediately before Full pre-review only, check `python3 ~/.agents/skills/patrol/quota.py <CLAUDE_INSTANCE>` (and `~/.local/state/claude-quota-cooldown.json`). A nonzero exit means unavailable (at least 90% used, missing, in a recorded cooldown, or older than 30 minutes; while Anthropic rate-limits usage reads, a Claude reading up to 6 hours old still counts if it is below 50%). When the project seat is unavailable or hits a usage limit, check `python3 ~/.agents/skills/patrol/quota.py claudeAgent` and fall back to the default `claudeAgent` seat (recording any `resetsAt` in `~/.local/state/claude-quota-cooldown.json` per *Claude account for subagents*). Stop without skipping a required review only if `claudeAgent` is also unavailable or hits a usage limit: clean up and end on `idle: quota unavailable (<provider>)`. If a paired PR already opened, follow step 7's partial-failure rule.
 
 ## Runtime
 

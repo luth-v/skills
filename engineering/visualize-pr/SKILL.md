@@ -57,6 +57,18 @@ Skip preambles. Keep prose brief. Every PR, both platforms:
 - **Before:** <failing test / output / screenshot>
   **After:** <passing test / output / screenshot>
 
+## Verification
+
+- **Tier:** `<T0|T1|T2|T3>` · **Commit:** `<short SHA>` · **Status:** `<PASS|UNVERIFIED>`
+- **Runner:** `<isolated local runner / command>`
+
+| Flow | Type | Result | Observed evidence |
+| --- | --- | --- | --- |
+| `<changed flow>` | Changed | PASS / UNVERIFIED | `<outcome>` |
+| `<neighbor flow>` | Untouched neighbor | PASS / UNVERIFIED | `<outcome>` |
+
+**Env-only / Unverified gaps:** `<list or none>`
+
 ## Merge Danger
 
 **Door:** <one-way or two-way>
@@ -111,7 +123,7 @@ Write one short plain-English sentence (≤ 25 words) that a teammate or PM who 
 
 ### Reviewer notes
 
-The handoff's own headings feed the body: `### Assumed decisions` and `### Leftovers` become visible sections after Merge Danger, so the reviewer settles what no human confirmed. `### Seen, not acted on` goes in the collapsed block (a plain `###` section on Bitbucket). The caller passes only `HANDOFF=` and flags; this is the one place that maps these headings to the body.
+The handoff's own headings feed the body: `### Local verification` becomes `## Verification` (for both plain and explainer PRs, keeping tier, verified SHA, scenario matrix, and explicit env-only/unverified gaps visible — and if `VERIFY` returned `UNVERIFIED`, ensure `--draft` is set); `### Assumed decisions` and `### Leftovers` become visible sections after Merge Danger, so the reviewer settles what no human confirmed. `### Seen, not acted on` goes in the collapsed block (a plain `###` section on Bitbucket). The caller passes only `HANDOFF=` and flags; this is the one place that maps these headings to the body.
 
 ### Summary
 

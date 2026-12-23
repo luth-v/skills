@@ -27,6 +27,12 @@ Load `/thermo-nuclear-code-quality-review` and turn it on the proposal. Then ask
 one deep-module question of it: does the new behaviour sit behind one small
 interface, or does it leak into every caller?
 
+Also stress-test `## Verification plan`: confirm the tier (`T0`–`T3` per
+`~/.agents/AGENTS.md`) fits the risk, verify concrete interactive changed
+scenarios (happy + error) and at least one untouched sibling/flag-off neighbor
+are named, and confirm it uses isolated local infra (flagging any missing local
+runner as an expected `UNVERIFIED` gap rather than pointing at remote dev/staging).
+
 ## Rewrite the handoff
 
 Put what you found into the plan itself: the builder reads only the handoff. A

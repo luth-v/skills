@@ -73,7 +73,18 @@ thread, that thread is the user's.
 Before any push, make sure the user isn't in the middle of that branch: no
 uncommitted changes in a worktree on it, no unpushed commits in a local copy.
 If there are, ask. Work in a worktree on the PR branch and run the repo's checks
-for what you touch.
+for what you touch. For any non-trivial fix (validation, encoding, error handling, locks, or async
+state), run a quick adversarial self-check on the fix diff before pushing —
+trace failure modes, live-data compatibility, and downstream decoding (e.g.
+`+` in `url.PathEscape`, FK `KEY SHARE` locks, async row shifts) so the fix
+doesn't introduce a second bug. When the fix touches runtime behavior
+(`T1`–`T3` per `~/.agents/AGENTS.md`) and the workspace has a clean isolated
+local runner (e.g. `talenta-dev`, `make dev`/`make e2e`, or a `local-verify.md`
+adapter), re-verify the affected flow and an untouched sibling on isolated
+ports before pushing (and tear down after). If no clean isolated local runner
+exists or local infra is blocked, never hack around it or point at remote
+dev/staging infra — pause before pushing and tell the user
+`UNVERIFIED: <exact blocker>`.
 
 - **Sibling PR** (the user's other open PR for the same ticket and repo, on a
   different base branch): cherry-pick the fix there and push it too, and name
@@ -102,10 +113,14 @@ Merge only when the user asked for it in this thread: `/cook and serve`,
 - **Green**: required checks pass.
 - **Answered**: no feedback is waiting on a reply, a fix, or the user.
 - **Reviewed**: nothing under a handoff's `### Leftovers`, and no unreviewed
-  fix. A fix made after the review (a handoff's `### Fixed`, or a commit you
-  pushed for feedback, a check, or a conflict) gets a re-check first: a reviewer
-  on `/cook`'s `POST_REVIEW` model for the PR's size, spawned the way `/cook`
-  spawns a stage, asked whether the fix resolves its point and breaks nothing.
+  fix. A commit pushed after the PR opened (for feedback, a check, or a
+  conflict), or a handoff's `### Fixed` that lacks a `### Fix re-check` section,
+  gets a re-check first: a reviewer on `/cook`'s `POST_REVIEW` model for the
+  PR's size, spawned the way `/cook` spawns a stage, asked whether the fix
+  resolves its point and breaks nothing.
+- **Verified**: the handoff does not carry `VERIFY_PAUSED_SERVE: yes` or an
+  unresolved `VERDICT: UNVERIFIED` (unless the user explicitly cleared it in
+  this thread).
 
 Then check what merging deploys (CI config, repo docs). Reaching **production**
 → ask once more first, whatever was said before. Staging or a test environment →

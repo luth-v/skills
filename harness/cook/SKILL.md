@@ -42,16 +42,17 @@ Keys:
   remote checks. `/cook mac` requires an eligible Mac. Parse only a standalone
   leading mode. Record the choice as `MACHINE: auto|local|mac` for resume.
 - `light` or `full`: the size, overriding your pick.
-- `PRE_REVIEW=`, `IMPLEMENTATION=`, `POST_REVIEW=`, `FIX=`, `VISUALIZE=`: that
+- `PRE_REVIEW=`, `IMPLEMENTATION=`, `POST_REVIEW=`, `ADVERSARIAL=`, `VERIFY=`, `FIX=`, `VISUALIZE=`: that
   stage's `driverKind model [effort]`.
 - `VISUALIZE=off`: skip steps 8 and 9, so nothing is committed and no PR opens.
   Report after the review and fix.
 - `GATE=assume`: never pause at the gate. For unattended runs.
 - `DRAFT=yes`: the PR opens as a draft.
 - `WORKSPACE=/abs/path`: the checkout to work in.
-- `HANDOFF=/path`, `RESUME=handoff|pre_review|implementation|post_review|fix|visualize`:
-  pick a run back up. `post_review` runs FIX after it when the verdict asks;
-  `fix` and `visualize` run only themselves.
+- `HANDOFF=/path`, `RESUME=handoff|pre_review|implementation|post_review|verify|fix|visualize`:
+  pick a run back up. `post_review` runs `POST_REVIEW` (+ `ADVERSARIAL` on full)
+  and `VERIFY` in parallel, then `FIX` when needed; `verify`, `fix`, and
+  `visualize` run only themselves.
 
 ## Size
 
@@ -64,18 +65,21 @@ which you picked and why in one line, and carry on.
 | ---------- | ----------------------- | ---------------------------------------- |
 | Pre-review | none                    | verify the facts, then stress the design |
 | Gate       | none                    | only when a question needs the user      |
-| Review     | spec and repo standards | the same, plus the code-quality review   |
+| Review     | spec, standards, quick break-it | 2 parallel: craft/spec + adversarial (blind) |
+| Verify     | Linux parallel gate on T1–T3 (skip T0) | Linux parallel gate on T1–T3 (skip T0) |
 | PR         | plain                   | explainer, unless the folder turns it off |
 
 ## Models
 
-| Stage            | Light                                 | Full                                 |
-| ---------------- | ------------------------------------- | ------------------------------------ |
-| `PRE_REVIEW`     | skipped                               | `codex gpt-6.3-astra xhigh`          |
-| `IMPLEMENTATION` | `claudeAgent claude-opus-5-5 xhigh`   | `codex gpt-6.3-astra high`           |
-| `POST_REVIEW`    | `codex gpt-6.3-astra high`            | `antigravity gemini-4-neon xhigh`    |
-| `FIX`            | `claudeAgent claude-opus-5-5 xhigh`   | `codex gpt-6.3-astra high`           |
-| `VISUALIZE`      | `claudeAgent claude-opus-5-5 xhigh`   | `claudeAgent claude-opus-5-5 xhigh`  |
+| Stage            | Light                                   | Full                                 |
+| ---------------- | --------------------------------------- | ------------------------------------ |
+| `PRE_REVIEW`     | skipped                                 | `codex gpt-6.3-astra xhigh`          |
+| `IMPLEMENTATION` | `antigravity gemini-helium xhigh`       | `codex gpt-6.3-astra high`           |
+| `POST_REVIEW`    | `codex gpt-6.3-astra high`              | `antigravity gemini-4-neon xhigh`    |
+| `ADVERSARIAL`    | skipped                                 | `codex gpt-6.3-astra xhigh`          |
+| `VERIFY`         | `antigravity gemini-helium xhigh`       | `antigravity gemini-helium xhigh`    |
+| `FIX`            | `claudeAgent claude-opus-5-6 medium`    | `codex gpt-6.3-astra high`           |
+| `VISUALIZE`      | `antigravity gemini-helium xhigh`       | `antigravity gemini-helium xhigh`    |
 
 Use the current handoff size at each stage, including after a light run becomes
 full. For unusually complex full implementation work (such as concurrency, a
@@ -83,8 +87,12 @@ tricky migration, or unfamiliar architecture), raise the default implementation
 effort to `xhigh`. Explicit stage overrides take precedence.
 
 POST_REVIEW runs on a different model family from the builder, so it reviews
-without the builder's blind spots. When a full diff is mostly concurrency, auth,
-or payment logic, run POST_REVIEW on `codex gpt-6.3-astra xhigh` instead.
+without the builder's blind spots. On `SIZE: full`, `ADVERSARIAL` runs in
+parallel with `POST_REVIEW` on a different model family from `POST_REVIEW`
+(if `POST_REVIEW` is overridden to `codex`, run `ADVERSARIAL` on
+`antigravity gemini-4-neon xhigh` instead). When a full diff is mostly
+concurrency, auth, or payment logic, swap them: `POST_REVIEW` on
+`codex gpt-6.3-astra xhigh` and `ADVERSARIAL` on `antigravity gemini-4-neon xhigh`.
 
 ## Spawning a stage
 
@@ -145,6 +153,10 @@ word. Under `GATE=assume` nobody is there to say it, so it is a stage failure.
      the next ready phase;
    - `## Claims`: every fact the plan rests on, each marked `checked` (and how)
      or `assumed`;
+   - `## Verification plan`: expected tier (`T0`–`T3` per `~/.agents/AGENTS.md`),
+     concrete changed scenarios (happy + error), at least one untouched
+     sibling/flag-off neighbor (for `T1`–`T3`), and the workspace's isolated
+     local runner (or expected `UNVERIFIED` blocker);
    - specs, ADRs, issues, and diffs by path or ID rather than copied, with
      secrets and personal data redacted;
    - numbers and rows read from production, only under `### Private evidence`
@@ -181,11 +193,12 @@ word. Under `GATE=assume` nobody is there to say it, so it is a stage failure.
 5. **IMPLEMENTATION.** First record `BASE: <rev-parse HEAD>` in the handoff if
    it has none (plus `BASE_DIRTY: yes` when the workspace already had changes).
    The prompt: you are the builder; edit the code yourself; scope is the handoff
-   only; run the repo's checks for what you touch. With `SERVE: yes`, work
-   through all assigned phases in dependency order without waiting for approval
-   between phases. Resolve questions you can verify yourself. Stop and report
-   a blocker, a decision that needs the user, or an explicitly requested pause.
-   Without serve, stop and report any open question as usual.
+   only; run the repo's build, typecheck, lint, and unit/static checks for what
+   you touch (runtime verification runs on Linux in step 6). With `SERVE: yes`,
+   work through all assigned phases in dependency order without waiting for
+   approval between phases. Resolve questions you can verify yourself. Stop and
+   report a blocker, a decision that needs the user, or an explicitly requested
+   pause. Without serve, stop and report any open question as usual.
 
    The parent verifies completed work and check results against the handoff.
    With `SERVE: yes`, if the builder finished only part of the plan, continue
@@ -195,16 +208,64 @@ word. Under `GATE=assume` nobody is there to say it, so it is a stage failure.
    has merged.
 
    Then look at what actually changed. A light run that now meets a **Full**
-   condition becomes `SIZE: full` from here, without restarting.
+   condition becomes `SIZE: full` from here, without restarting. Confirm the
+   effective verification tier (`T0`–`T3`) against the actual diff and upgrade
+   `## Verification plan` if the diff touched higher-risk paths.
 
-6. **POST_REVIEW.** The prompt: read [`review.md`](review.md) (absolute path)
-   and follow it. Done when the handoff ends on a `VERDICT:` line.
+6. **POST_REVIEW and VERIFY (parallel on Linux).** Spawn all applicable agents
+   in one turn:
+   - **Craft & Spec** (`POST_REVIEW` model): read [`review.md`](review.md)
+     (absolute path) and the handoff; append `### Standards`, `### Spec` (plus
+     `### Thermo` on `SIZE: full`, or `### Adversarial` quick check on
+     `SIZE: light`).
+   - **Adversarial** (`SIZE: full` only, `ADVERSARIAL` model): read
+     [`adversarial-review.md`](adversarial-review.md) (absolute path). Pass
+     **only** `WORKSPACE:` and `BASE:` — do **not** pass the handoff path so
+     it reviews blind to the plan's rationale. When it returns, the parent
+     appends its `### Adversarial` section to the handoff.
+   - **Verify** (`T1`–`T3` only, `VERIFY` model, always on Linux — never Mac):
+     read [`verify.md`](verify.md) (absolute path) and the handoff; run isolated
+     local runtime verification against `## Verification plan` and append
+     `### Local verification` ending on `VERDICT: PASS`, `VERDICT: FAIL`, or
+     `VERDICT: UNVERIFIED`. On `T0` Static, skip `VERIFY` and have the parent
+     append a concise `T0 Static` note with `HEAD` SHA under
+     `### Local verification`.
 
-7. **FIX** (on `VERDICT: NEEDS_FIX`, once). The prompt: fix the must-fix
-   findings in the handoff's review sections, inside the handoff's scope, rerun
-   the checks, and append what you changed, file by file, under `### Fixed`.
-   Anything must-fix left undone goes under `### Leftovers`. Done when FIX
-   appended its outcome, or the verdict was `CLEAN`.
+   Route the combined result:
+   - Any reviewer `NEEDS_FIX` **or** `VERIFY` `FAIL` → proceed to step 7 (`FIX`).
+   - All reviewers `CLEAN` **and** `VERIFY` `PASS` (or `T0` skipped) → proceed
+     straight to step 8 (`VISUALIZE`).
+   - All reviewers `CLEAN` **and** `VERIFY` `UNVERIFIED` → skip step 7, record
+     `DRAFT=yes` and `VERIFY_PAUSED_SERVE: yes` in the handoff, and proceed to
+     step 8 (`VISUALIZE`).
+
+7. **FIX and pre-PR re-check** (on reviewer `NEEDS_FIX` or `VERIFY` `FAIL`).
+   - Record `FIX_BASE: <rev-parse HEAD>` before spawning `FIX`.
+   - Prompt `FIX`: fix all must-fix findings across `### Standards`, `### Spec`,
+     `### Thermo`, `### Adversarial`, and any `### Local verification` failure,
+     inside the handoff's scope (fix small concrete bugs rather than leaving
+     disclaimers in the PR description), rerun static checks, and append what
+     you changed, file by file, under `### Fixed`. Anything must-fix left undone
+     goes under `### Leftovers`.
+   - **Pre-PR re-check + Final VERIFY (parallel):** once `FIX` finishes (and is
+     collected back to Linux if Mac-built), spawn in one turn:
+     - Targeted adversarial re-check on the `ADVERSARIAL` model (`POST_REVIEW`
+       model on `SIZE: light`) using
+       [`adversarial-review.md`](adversarial-review.md) with `WORKSPACE:`,
+       `BASE:`, and `FIX_BASE:` (no handoff path); parent appends
+       `### Fix re-check`.
+     - Final Linux `VERIFY` (`verify.md`) whenever the diff is `T1`–`T3` —
+       skipping it **only** if step 6's `VERIFY` already returned `PASS` **and**
+       `git -C "$WORKSPACE" diff <FIX_BASE>..HEAD` touches strictly docs,
+       comments, or tests (in which case record both the verified code SHA and
+       the docs/tests-only `FIX` SHA under `### Local verification`).
+   - If `Fix re-check` returns `NEEDS_FIX` or final `VERIFY` returns `FAIL`, run
+     one short follow-up `FIX` pass and re-run final `VERIFY` when runtime code
+     changed. If final `VERIFY` **still** returns `FAIL`, **stop and report**
+     (do not open a broken PR or merge). If final `VERIFY` returns `UNVERIFIED`,
+     record `DRAFT=yes` and `VERIFY_PAUSED_SERVE: yes`. Anything else still
+     unresolved goes under `### Leftovers`. Done when `Fix re-check` is `CLEAN`
+     and `VERIFY` is `PASS` or `UNVERIFIED` (or step 6 needed no `FIX`).
 
 8. **VISUALIZE** (the PR). With `BASE_DIRTY: yes` and no
    `BASE_DIRTY_DECISION:`, ask the user what to do with the earlier changes and
@@ -219,10 +280,12 @@ word. Under `GATE=assume` nobody is there to say it, so it is a stage failure.
    rule in `/babysit-pr` and only into a clean checkout.
 
 9. **Hand over.** Load `/babysit-pr` and follow it for the PR, serving when
-   `SERVE: yes`. Report, opening with what changes for users, then the PR link,
-   the size, anything the user still has to decide (assumed decisions,
-   leftovers), and the handoff path. With a locked prototype, do the Report part
-   of `locked-prototype.md` too.
+   `SERVE: yes` and `VERIFY_PAUSED_SERVE` is not set (when `UNVERIFIED` forced
+   `DRAFT=yes`, watch only and pause auto-merge until the user clears it).
+   Report, opening with what changes for users, then the PR link, the size,
+   verification outcome (`PASS` / `T0` / `UNVERIFIED` + SHA), anything the user
+   still has to decide (assumed decisions, leftovers), and the handoff path.
+   With a locked prototype, do the Report part of `locked-prototype.md` too.
 
 A failure after dispatch stops the run: note it on the handoff and report it, without a
 retry. The account switch above is the one exception.

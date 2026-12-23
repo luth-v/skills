@@ -15,7 +15,7 @@ argument-hint: "[model]"
 
 | Key       | Value           |
 | --------- | --------------- |
-| model     | `claude-opus-5` |
+| model     | `claude-opus-5-6` |
 | effort    | `medium`        |
 | cache_ttl | `1h`            |
 
