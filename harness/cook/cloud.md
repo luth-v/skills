@@ -67,7 +67,9 @@ After the last code change on a `github` scope, start `checks`
 (`antigravity gemini-helium xhigh`) alongside the re-check. Its result counts for
 the `tree` that `collect` prints. It is proof for a commit only while
 `git rev-parse <commit>^{tree}` is that same tree, and only where the repo's
-merge gate accepts cloud checks. `PASS` leaves out what the report lists under
+merge gate accepts cloud checks. The run covers what the diff touches and what
+depends on it. Read `### Out of scope` against the diff, and run here anything it
+left out wrongly. `PASS` leaves out what the report lists under
 `### Blocked`: run those on this PC. End-to-end runs follow
 [mac-checks.md](mac-checks.md).
 

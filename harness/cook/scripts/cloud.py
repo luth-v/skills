@@ -213,10 +213,16 @@ def task_text(job):
         "adversarial": [
             "Follow `/tmp/.cook/adversarial-review.md`. Change no code. The report is its output, ending on its `VERDICT:` line."],
         "checks": [
-            "Run every build, typecheck, lint, architecture and unit check the repository's merge gate lists, end-to-end",
-            "excepted. Change no code. Report each exact command, its exit code and its counts. List every check this machine",
-            "could not run, for a missing tool, network or access, under `### Blocked` with the exact error. End on",
-            "`VERDICT: FAIL` when a check that ran failed on the code, else `VERDICT: PASS`."],
+            "Check what `git diff BASE HEAD` touches, not the whole repository. Change no code. Find the packages, modules",
+            "and workspaces it changes, plus every one that depends on them. From the repository's merge gate, run their build,",
+            "typecheck, lint and unit checks, and the quick repository-wide ones: format, architecture, generated files and",
+            "secrets. Run the whole gate only when the diff changes a lockfile, a toolchain version or shared build or test",
+            "config, or when you cannot tell what depends on it. End-to-end checks are excepted. Run independent checks",
+            "side by side only as far as the machine keeps up, and rerun a failed test alone on the same commit.",
+            "Report each exact command, its exit code and its counts, both results of a rerun, and under `### Out of scope`",
+            "each area you left out and why the diff cannot affect it. List every check this machine could not run, for a",
+            "missing tool, network or access, under `### Blocked` with the exact error. End on `VERDICT: FAIL` when a check",
+            "that ran failed on the code, else `VERDICT: PASS`."],
     }[stage]
     lines += ["", "## Hand back", "", "Write the report to `/tmp/.cook/report.md`, then run `bash /tmp/.cook/finish.sh`."]
     if job["transport"] == "bundle":
