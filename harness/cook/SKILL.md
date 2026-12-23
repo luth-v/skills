@@ -4,14 +4,15 @@ description: >-
   Take a task agreed in this thread to a PR, or to merged with "serve", on T3
   Code delegated tasks, light or full by risk. Use for /cook, "cook it", or
   "cook and serve".
-argument-hint: "[local|mac|auto] [and serve] [light|full] [STAGE=driverKind model [effort] | GATE=assume | DRAFT=yes | WORKSPACE=/abs/path | HANDOFF=/path RESUME=stage | VISUALIZE=off]"
+argument-hint: "[cloud|local|mac|auto] [and serve] [light|full] [STAGE=driverKind model [effort] | GATE=assume | DRAFT=yes | WORKSPACE=/abs/path | HANDOFF=/path RESUME=stage | VISUALIZE=off]"
 ---
 
 # Cook
 
 Cook turns an agreed task into a PR. Each stage uses a fresh T3 Code agent.
-Use `delegate_task` locally. On configured Linux hosts, route eligible builds
-and fixes with [Mac workers](mac.md). Keep this parent on Linux.
+Use `delegate_task` locally. On configured Linux hosts, route eligible stages
+to [the providers' clouds](cloud.md), and builds and fixes to
+[Mac workers](mac.md). Keep this parent on Linux.
 
 **The parent orchestrates**: it sizes the run, writes the handoff, spawns the
 stages, talks to the user, and looks after the PR. Stage agents do the building
@@ -38,6 +39,8 @@ Cook needs T3 Code. Without the `t3-code` tools (`orchestrator_capabilities`,
 
 Keys:
 
+- `/cook cloud` sends every eligible stage to [the clouds](cloud.md). Record it as
+  `MACHINE: cloud`.
 - `/cook` or `/cook auto` picks a machine for the build. `/cook local` skips
   remote checks. `/cook mac` requires an eligible Mac. Parse only a standalone
   leading mode. Record the choice as `MACHINE: auto|local|mac` for resume.
@@ -110,11 +113,14 @@ concurrency, auth, or payment logic, swap them: `POST_REVIEW` on
    `reasoningEffort` (Codex), `thought_level` (Antigravity), `variant`
    (OpenCode). A model with none runs without it.
 3. **Say** one plain line: what is happening now, and on which model.
-4. **Dispatch.** Before IMPLEMENTATION and FIX, follow [Mac workers](mac.md)
-   when `~/.config/cook/mac.json` exists and the mode isn't local. A Mac stage
-   replaces the local spawn. Continue from the next flow step after collecting
-   and verifying its work. Never launch both. Without configuration, use
-   local unless Mac was explicitly required, in which case report the gap.
+4. **Dispatch.** When `~/.config/cook/cloud.json` exists and the mode is cloud
+   or auto, read [Cloud stages](cloud.md) and follow it for every stage it
+   lists. For IMPLEMENTATION and FIX it doesn't take, follow
+   [Mac workers](mac.md) when `~/.config/cook/mac.json` exists and the mode
+   isn't local. Treat cloud mode as auto there. A remote stage replaces the
+   local spawn. Continue from the next flow step after collecting and verifying
+   its work. Never launch both. Without Mac configuration, use local unless Mac
+   was explicitly required, in which case report the gap.
 5. **Spawn locally** with `delegate_task`, `mode: async`, a fresh `clientRequestId`, and
    the stage prompt. End the turn; T3 wakes you when it finishes. When it does,
    say in one plain line what came out.
@@ -129,12 +135,16 @@ full as if invoked; if that is missing too, stop and report.
 
 A provider, model, or option that T3 rejects is a stage failure.
 
-**Out of usage.** The one automatic switch is the account: the usage-limit
-fallback in *Claude account for subagents*, same model on the default
-`claudeAgent` (record `CLAUDE_INSTANCE: claudeAgent` in the handoff first). The
-model stays the user's choice: otherwise stop, name the stage that ran out,
-suggest an available replacement, and resume on their
-word. Under `GATE=assume` nobody is there to say it, so it is a stage failure.
+**Out of usage.** First the account: the usage-limit fallback in *Claude account
+for subagents*, same model on the default `claudeAgent` (record
+`CLAUDE_INSTANCE: claudeAgent` in the handoff first). When the model itself is
+out, switch without asking to the first of these with usage left:
+`codex gpt-6.3-astra high`, `antigravity gemini-4-neon xhigh`,
+`claudeAgent claude-opus-5-6 medium`. Never a Fable model. A reviewer stays on a
+different family from the builder: skip the builder's. Record
+`SWITCHED: <stage> <old> -> <new>` in the handoff and name it in the report. A
+model the user chose with a stage key is theirs: stop and suggest a replacement
+instead. With none left, it is a stage failure.
 
 ## Flow
 
@@ -289,3 +299,5 @@ word. Under `GATE=assume` nobody is there to say it, so it is a stage failure.
 
 A failure after dispatch stops the run: note it on the handoff and report it, without a
 retry. The account switch above is the one exception.
+The model switch in **Out of usage** and *When it fails* in [`cloud.md`](cloud.md)
+come before that stop.
