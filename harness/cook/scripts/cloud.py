@@ -214,8 +214,9 @@ def task_text(job):
             "Follow `/tmp/.cook/adversarial-review.md`. Change no code. The report is its output, ending on its `VERDICT:` line."],
         "checks": [
             "Run every build, typecheck, lint, architecture and unit check the repository's merge gate lists, end-to-end",
-            "excepted. Change no code. Report each exact command, its exit code and its counts, then `VERDICT: PASS` or",
-            "`VERDICT: FAIL`."],
+            "excepted. Change no code. Report each exact command, its exit code and its counts. List every check this machine",
+            "could not run, for a missing tool, network or access, under `### Blocked` with the exact error. End on",
+            "`VERDICT: FAIL` when a check that ran failed on the code, else `VERDICT: PASS`."],
     }[stage]
     lines += ["", "## Hand back", "", "Write the report to `/tmp/.cook/report.md`, then run `bash /tmp/.cook/finish.sh`."]
     if job["transport"] == "bundle":
